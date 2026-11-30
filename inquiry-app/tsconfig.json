@@ -14,5 +14,5 @@
     "resolveJsonModule": true,
     "noEmit": true
   },
-  "include": ["../api/inquiry.ts", "server", "src", "tests", "vite.config.ts"]
+  "include": ["../api/inquiry.ts", "../api/messenger.ts", "server", "src", "tests", "vite.config.ts"]
 }

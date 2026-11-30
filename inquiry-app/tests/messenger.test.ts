@@ -1,0 +1,260 @@
+import { createHmac } from 'node:crypto';
+import { describe, expect, it, vi } from 'vitest';
+import { createConversation, MESSENGER_HANDOFF_MS, MESSENGER_HANDOFF_REPLY } from '../server/handler.js';
+import {
+  createMessengerHandler,
+  isSignatureValid,
+  LIMIT_REPLY,
+  ONLY_TEXT_REPLY,
+  sessionIdForSender,
+  shortTitle,
+  toMessengerMessages,
+  UNAVAILABLE_REPLY,
+} from '../server/messenger.js';
+import { MemoryStore } from '../server/stores/memoryStore.js';
+import { emptyFields, type Agent, type AgentResult, type Alert, type Notifier } from '../server/types.js';
+import { parseInquiryRequest } from '../server/validate.js';
+
+const SECRET = 'app-secret';
+const PSID = '24000000000000001';
+
+function aiResult(overrides: Partial<AgentResult> = {}): AgentResult {
+  return {
+    reply: 'Our websites start at ₱10,000.',
+    quickReplies: ['Business website'],
+    fields: emptyFields(),
+    score: 2,
+    summary: 'Asked about websites.',
+    stage: 'qualifying',
+    requestedHuman: false,
+    requestedCall: false,
+    wantsDemo: false,
+    handoffReason: null,
+    askingForContact: false,
+    ...overrides,
+  };
+}
+
+function setup(opts: { agent?: Agent; now?: () => Date } = {}) {
+  const store = new MemoryStore();
+  const alerts: Alert[] = [];
+  const notifier: Notifier = { send: vi.fn(async (a: Alert) => void alerts.push(a)) };
+  const agent: Agent = opts.agent ?? { respond: vi.fn(async () => aiResult()) };
+  const conversation = createConversation({
+    store,
+    agent,
+    notifier,
+    now: opts.now,
+    log: { error: vi.fn(), warn: vi.fn() },
+    config: { allowedOrigins: [], ipHashSalt: 'salt' },
+  });
+  const sent: { recipient: string; body: Record<string, unknown> }[] = [];
+  const urls: string[] = [];
+  const fetchImpl = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+    urls.push(String(url));
+    const body = JSON.parse(String(init?.body));
+    sent.push({ recipient: body.recipient.id, body });
+    return new Response('{}', { status: 200 });
+  });
+  const pending: Promise<unknown>[] = [];
+  const handle = createMessengerHandler({
+    conversation,
+    fetchImpl: fetchImpl as unknown as typeof fetch,
+    defer: (work) => void pending.push(work),
+    log: { error: vi.fn(), warn: vi.fn() },
+    config: { pageAccessToken: 'PAGE_TOKEN', appSecret: SECRET, verifyToken: 'verify-me', salt: 'salt' },
+  });
+  const settle = () => Promise.all(pending.splice(0));
+  /** Only the real messages, not the typing indicators. */
+  const messages = () => sent.filter((s) => s.body.message).map((s) => s.body.message as Record<string, unknown>);
+  return { store, alerts, agent, handle, sent, urls, messages, settle };
+}
+
+function webhook(events: unknown[], { secret = SECRET, sign = true } = {}) {
+  const raw = JSON.stringify({ object: 'page', entry: [{ id: 'PAGE', time: 1, messaging: events }] });
+  const headers: Record<string, string> = { 'content-type': 'application/json' };
+  if (sign) headers['x-hub-signature-256'] = `sha256=${createHmac('sha256', secret).update(raw).digest('hex')}`;
+  return new Request('https://disenyodigitals.com/api/messenger', { method: 'POST', headers, body: raw });
+}
+
+const text = (t: string, mid = `m-${Math.random()}`) => ({ sender: { id: PSID }, recipient: { id: 'PAGE' }, timestamp: 1, message: { mid, text: t } });
+
+describe('Messenger webhook: verification and security', () => {
+  it('answers Meta\'s verification with the challenge, only for the right verify token', async () => {
+    const { handle } = setup();
+    const ok = await handle(new Request('https://x/api/messenger?hub.mode=subscribe&hub.verify_token=verify-me&hub.challenge=12345'));
+    expect(ok.status).toBe(200);
+    expect(await ok.text()).toBe('12345');
+    const bad = await handle(new Request('https://x/api/messenger?hub.mode=subscribe&hub.verify_token=wrong&hub.challenge=1'));
+    expect(bad.status).toBe(403);
+  });
+
+  it('refuses messages without a valid Meta signature, and answers nothing', async () => {
+    const { handle, sent, settle } = setup();
+    expect((await handle(webhook([text('hi')], { sign: false }))).status).toBe(403);
+    expect((await handle(webhook([text('hi')], { secret: 'someone-else' }))).status).toBe(403);
+    await settle();
+    expect(sent).toHaveLength(0);
+  });
+
+  it('checks the signature against the raw body', () => {
+    const raw = '{"a":"äöå"}';
+    const sig = `sha256=${createHmac('sha256', 's').update(raw).digest('hex')}`;
+    expect(isSignatureValid(raw, sig, 's')).toBe(true);
+    expect(isSignatureValid(raw + ' ', sig, 's')).toBe(false);
+    expect(isSignatureValid(raw, sig, '')).toBe(false);
+  });
+});
+
+describe('Messenger webhook: replies', () => {
+  it('acknowledges at once and replies in the background with the Page token', async () => {
+    const { handle, messages, urls, settle } = setup();
+    const res = await handle(webhook([text('Magkano website?')]));
+    expect(res.status).toBe(200);
+    expect(await res.text()).toBe('EVENT_RECEIVED');
+    await settle();
+    expect(messages()[0]).toMatchObject({ text: 'Our websites start at ₱10,000.' });
+    expect(urls[0]).toMatch(/^https:\/\/graph\.facebook\.com\/v\d+\.\d+\/me\/messages\?access_token=PAGE_TOKEN$/);
+  });
+
+  it('shows a typing indicator first, and replies with messaging_type RESPONSE', async () => {
+    const { handle, sent, settle } = setup();
+    await handle(webhook([text('hello')]));
+    await settle();
+    expect(sent[0]!.body).toEqual({ recipient: { id: PSID }, sender_action: 'typing_on' });
+    expect(sent[1]!.body).toMatchObject({ recipient: { id: PSID }, messaging_type: 'RESPONSE' });
+  });
+
+  it('turns demo links into buttons and the chips into quick replies (20-character titles)', async () => {
+    const { handle, messages, settle } = setup();
+    await handle(webhook([text('Specific business demo')]));
+    await settle();
+    const m = messages();
+    // 6 links: two button templates of 3.
+    const templates = m.filter((x) => x.attachment);
+    expect(templates).toHaveLength(2);
+    const buttons = templates.flatMap((t) => (t.attachment as { payload: { buttons: { title: string; url: string; type: string }[] } }).payload.buttons);
+    expect(buttons.map((b) => b.title)).toContain('Staycation demo');
+    expect(buttons.every((b) => b.title.length <= 20 && b.type === 'web_url')).toBe(true);
+    const quick = m.at(-1)!.quick_replies as { title: string; payload: string }[];
+    expect(quick.find((q) => q.payload === 'Browse service brochure')?.title).toBe('Service brochure');
+  });
+
+  it('sends the follow-up booking bubble after a demo', async () => {
+    const { handle, messages, settle } = setup();
+    await handle(webhook([text('Watch demo')]));
+    await settle();
+    const bodies = JSON.stringify(messages());
+    expect(bodies).toContain('drive.google.com');
+    expect(bodies).toContain('calendly.com/disenyodigitalsdemo');
+  });
+
+  it('treats a tapped quick reply as the message (its payload)', async () => {
+    const { handle, agent, messages, settle } = setup();
+    await handle(webhook([{ sender: { id: PSID }, message: { mid: 'q1', text: 'Service brochure', quick_reply: { payload: 'Browse service brochure' } } }]));
+    await settle();
+    expect(agent.respond).not.toHaveBeenCalled();
+    expect(JSON.stringify(messages())).toContain('heyzine.com');
+  });
+
+  it('ignores echoes of its own messages, read receipts, and repeated deliveries', async () => {
+    const { handle, sent, settle } = setup();
+    await handle(webhook([{ sender: { id: PSID }, message: { mid: 'e1', text: 'x', is_echo: true } }, { sender: { id: PSID }, read: { watermark: 1 } }]));
+    await settle();
+    expect(sent).toHaveLength(0);
+    await handle(webhook([text('hello', 'same-mid')]));
+    await handle(webhook([text('hello', 'same-mid')]));
+    await settle();
+    expect(sent.filter((s) => s.body.message)).toHaveLength(1);
+  });
+
+  it('asks for text when someone sends only a photo or sticker', async () => {
+    const { handle, messages, settle } = setup();
+    await handle(webhook([{ sender: { id: PSID }, message: { mid: 'a1', attachments: [{ type: 'image' }] } }]));
+    await settle();
+    expect(messages()).toEqual([{ text: ONLY_TEXT_REPLY }]);
+  });
+
+  it('saves Messenger chats as leads with source "messenger", one session per person', async () => {
+    const { handle, store, settle } = setup();
+    await handle(webhook([text('Magkano website?')]));
+    await handle(webhook([text('May payroll ba kayo?')]));
+    await settle();
+    const lead = store.leads.get(sessionIdForSender(PSID, 'salt'))!;
+    expect(lead.source).toBe('messenger');
+    expect(lead.messages.filter((m) => m.role === 'user')).toHaveLength(2);
+  });
+
+  it('says a team member will follow up when the AI is unavailable', async () => {
+    const { handle, messages, settle } = setup({ agent: { respond: vi.fn(async () => Promise.reject(new Error('down'))) } });
+    await handle(webhook([text('Magkano website?')]));
+    await settle();
+    expect(messages()).toEqual([{ text: UNAVAILABLE_REPLY }]);
+  });
+});
+
+describe('Messenger: talking to a person', () => {
+  it('hands over to the team in Messenger, alerts them, and offers a call button', async () => {
+    const { handle, messages, alerts, settle } = setup();
+    await handle(webhook([text('Talk to a person')]));
+    await settle();
+    const m = messages();
+    const template = m[0]!.attachment as { payload: { text: string; buttons: { type: string; payload: string }[] } };
+    expect(template.payload.text).toBe(MESSENGER_HANDOFF_REPLY);
+    expect(template.payload.buttons).toEqual([{ type: 'phone_number', title: 'Call 0906 571 3298', payload: '+639065713298' }]);
+    // No phone number needed: the team can reply in the Page inbox.
+    expect(alerts).toEqual([expect.objectContaining({ kind: 'lead', source: 'messenger', stage: 'handoff' })]);
+  });
+
+  it('stays quiet for 24 hours after the hand-over, but still saves the messages', async () => {
+    let clock = new Date('2026-12-01T00:00:00Z');
+    const { handle, messages, store, settle } = setup({ now: () => clock });
+    await handle(webhook([text('Talk to a person')]));
+    await settle();
+    const before = messages().length;
+
+    clock = new Date(clock.getTime() + 60_000);
+    await handle(webhook([text('Hello? Is anyone there?')]));
+    await settle();
+    expect(messages()).toHaveLength(before);
+    expect(store.leads.get(sessionIdForSender(PSID, 'salt'))!.messages.at(-1)!.content).toBe('Hello? Is anyone there?');
+
+    clock = new Date(clock.getTime() + MESSENGER_HANDOFF_MS);
+    await handle(webhook([text('Magkano website?')]));
+    await settle();
+    expect(messages().length).toBeGreaterThan(before);
+  });
+
+  it('hands over to the team when the chat reaches the message limit', async () => {
+    const { handle, messages, settle } = setup();
+    for (let i = 0; i < 21; i++) await handle(webhook([text(`question ${i}`)]));
+    await settle();
+    expect(messages().at(-1)).toEqual({ text: LIMIT_REPLY });
+  });
+});
+
+describe('Messenger helpers', () => {
+  it('turns a sender id into a stable session id that passes the web checks', () => {
+    const id = sessionIdForSender(PSID, 'salt');
+    expect(sessionIdForSender(PSID, 'salt')).toBe(id);
+    expect(sessionIdForSender('other', 'salt')).not.toBe(id);
+    expect(parseInquiryRequest({ sessionId: id, message: 'hi' }).ok).toBe(true);
+  });
+
+  it('keeps button and quick-reply titles within 20 characters', () => {
+    expect(shortTitle('Book a free 30-minute call')).toBe('Book a free call');
+    expect(shortTitle('A very long label that will not fit')).toHaveLength(20);
+  });
+
+  it('turns the business-type dropdown into quick replies, including Others', () => {
+    const out = toMessengerMessages({
+      reply: 'Our inventory system starts at ₱30,000.',
+      quickReplies: ['Watch demo'],
+      stage: 'qualifying',
+      businessPicker: { prompt: 'What type of business is this for?', options: ['Retail / Shop', 'Café / Restaurant'] },
+    });
+    expect(out.at(-1)).toMatchObject({ text: 'What type of business is this for?' });
+    const quick = out.at(-1)!.quick_replies as { payload: string }[];
+    expect(quick.map((q) => q.payload)).toEqual(['My business: Retail / Shop', 'My business: Café / Restaurant', 'My business: Others']);
+  });
+});

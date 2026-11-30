@@ -87,6 +87,21 @@ Alerts go to every channel that is set up: email, Telegram, or both. With neithe
 | `INQUIRY_TELEGRAM_CHAT_ID` | Optional: the team group's chat id |
 | `INQUIRY_ALLOWED_ORIGINS` | `https://disenyodigitals.com,https://www.disenyodigitals.com`. Empty means localhost only. |
 | `INQUIRY_IP_HASH_SALT` | Any long random string. IPs are stored only as salted hashes. |
+| `INQUIRY_MESSENGER_PAGE_TOKEN` | Messenger: the Facebook Page access token (Meta app → Messenger → API settings) |
+| `INQUIRY_MESSENGER_APP_SECRET` | Messenger: the Meta app's App Secret (App settings → Basic). Used to check every webhook call really comes from Meta. |
+| `INQUIRY_MESSENGER_VERIFY_TOKEN` | Messenger: any word you choose; type the same in the Meta webhook settings |
+| `INQUIRY_MESSENGER_GRAPH_VERSION` | Optional. Default `v23.0` |
+
+## Facebook Messenger
+
+The same assistant answers messages sent to the Disenyo Facebook Page, through `api/messenger.ts` (`server/messenger.ts`).
+
+- **Webhook:** callback URL `https://disenyodigitals.com/api/messenger`, verify token = `INQUIRY_MESSENGER_VERIFY_TOKEN`, subscribe to `messages` and `messaging_postbacks`. Every call is checked against the App Secret (`X-Hub-Signature-256`); anything else is refused.
+- Meta wants an answer within 5 seconds, so the webhook answers at once and sends the reply in the background (Vercel `waitUntil`), with a typing indicator meanwhile.
+- Same replies as the website: links become buttons (3 per message, titles shortened to Messenger's 20 characters), quick-reply chips become Messenger quick replies, and the "type of business" dropdown becomes quick replies.
+- **"Talk to a person"** in Messenger: the bot says a team member will reply there, emails the team an alert (reply in the Page inbox / Meta Business Suite), and stays quiet in that chat for 24 hours so it doesn't talk over staff. Messages during that time are still saved.
+- Chats are saved in `inquiry_leads` with source `messenger`, one session per Messenger user. Photos and stickers get "please type your question".
+- Until the Meta app passes App Review for `pages_messaging`, only people with a role on the app (admins, developers, testers) get replies.
 
 ## Deploy
 

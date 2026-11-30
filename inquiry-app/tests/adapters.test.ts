@@ -23,6 +23,7 @@ import {
 } from '../server/notifier.js';
 import { handlerFromEnv } from '../server/fromEnv.js';
 import type { Notifier } from '../server/types.js';
+import { MAX_MESSAGES_PER_REPLY, SEND_TIMEOUT_MS } from '../server/messenger.js';
 import { STORE_TIMEOUT_MS, SupabaseStore } from '../server/stores/supabaseStore.js';
 import { emptyFields, type Alert } from '../server/types.js';
 import { isOriginAllowed, parseAllowedOrigins } from '../server/validate.js';
@@ -312,6 +313,18 @@ describe('function time budget', () => {
 
     // The deadline leaves room for one full retry.
     expect(AI_ATTEMPT_TIMEOUT_MS * (AI_MAX_RETRIES + 1)).toBeLessThanOrEqual(AI_DEADLINE_MS);
+  });
+
+  it('a worst-case Messenger reply finishes inside its vercel.json maxDuration', () => {
+    const vercel = JSON.parse(readFileSync('../vercel.json', 'utf8')) as {
+      functions: Record<string, { maxDuration: number }>;
+    };
+    const limitMs = vercel.functions['api/messenger.ts']!.maxDuration * 1000;
+    // The same conversation as the website, then every Send API call timing out one after another
+    // (the typing indicator runs in parallel, so it adds nothing).
+    const conversationMs = STORE_TIMEOUT_MS * 2 + AI_DEADLINE_MS + STORE_TIMEOUT_MS + ALERT_TIMEOUT_MS + STORE_TIMEOUT_MS;
+    const worstCaseMs = conversationMs + MAX_MESSAGES_PER_REPLY * SEND_TIMEOUT_MS;
+    expect(worstCaseMs + 5_000).toBeLessThanOrEqual(limitMs);
   });
 });
 

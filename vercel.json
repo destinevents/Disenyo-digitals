@@ -22,6 +22,11 @@
       "memory": 256,
       "maxDuration": 60,
       "includeFiles": "inquiry-app/{prompts,knowledge}/**"
+    },
+    "api/messenger.ts": {
+      "memory": 256,
+      "maxDuration": 90,
+      "includeFiles": "inquiry-app/{prompts,knowledge}/**"
     }
   },
   "headers": [

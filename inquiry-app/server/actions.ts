@@ -31,8 +31,11 @@ export const BOOK_CALL_LINK: ChatLink = { label: 'Book a free 30-minute call', u
 const OTHERS_LINK: ChatLink = { label: 'Others: book a call with our team', url: CALENDLY_URL };
 
 /** "Talk to a person": dial or message the team directly. */
+/** Call or text the team. Also the button under the Messenger hand-over reply. */
+export const PHONE_LINK: ChatLink = { label: 'Call or text: 0906 571 3298', url: 'tel:+639065713298' };
+
 export const CONTACT_LINKS: ChatLink[] = [
-  { label: 'Call or text: 0906 571 3298', url: 'tel:+639065713298' },
+  PHONE_LINK,
   { label: 'Viber: 0906 571 3298', url: 'viber://chat?number=%2B639065713298' },
   { label: 'WhatsApp: +61 422 770 601', url: 'https://wa.me/61422770601' },
   { label: 'Messenger: disenyodigitals', url: 'https://m.me/disenyodigitals' },

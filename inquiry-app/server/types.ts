@@ -1,7 +1,9 @@
 // Shared types for the inquiry server. Field names match the inquiry_leads columns (07_DATABASE.md).
 
+/** Where a web chat was opened. The page can only claim one of these. */
 export const SOURCES = ['heyzine', 'link', 'qr', 'website'] as const;
-export type Source = (typeof SOURCES)[number];
+/** Web sources plus Facebook Messenger (set by the server, never by the page). */
+export type Source = (typeof SOURCES)[number] | 'messenger';
 
 export type Stage = 'browsing' | 'qualifying' | 'ready_for_consultation' | 'handoff';
 
@@ -61,6 +63,8 @@ export interface ChatMessage {
   consentNotice?: boolean;
   /** Buttons shown under this assistant message (demo videos, Calendly). */
   links?: { label: string; url: string }[];
+  /** Messenger only: a team member takes over from here, so the bot stays quiet for a while. */
+  handoff?: boolean;
 }
 
 /** What the server knows about one chat session (one inquiry_leads row). */

@@ -13,5 +13,5 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["api/inquiry.ts", "inquiry-app/server"]
+  "include": ["api/inquiry.ts", "api/messenger.ts", "inquiry-app/server"]
 }

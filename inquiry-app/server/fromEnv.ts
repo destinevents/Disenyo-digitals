@@ -4,7 +4,8 @@
 // RESEND_API_KEY keeps its standard name: the Vercel Resend integration sets it.
 // Missing settings fall back to dev versions, with a warning.
 import { DEFAULT_MODEL, OpenAIAgent } from './agent.js';
-import { createInquiryHandler } from './handler.js';
+import { createConversation, createInquiryHandler, type HandlerDeps } from './handler.js';
+import { createMessengerHandler } from './messenger.js';
 import { ConsoleNotifier, MultiNotifier, parseEmailList, ResendEmailNotifier, TelegramNotifier } from './notifier.js';
 import { MemoryStore } from './stores/memoryStore.js';
 import { SupabaseStore } from './stores/supabaseStore.js';
@@ -14,7 +15,8 @@ import { parseAllowedOrigins } from './validate.js';
 /** Sender for alert emails. disenyodigitals.com is verified in the team's Resend account. */
 export const DEFAULT_ALERT_FROM = 'Disenyo AI Inquiries <alerts@disenyodigitals.com>';
 
-export function handlerFromEnv(env: NodeJS.ProcessEnv = process.env): (request: Request) => Promise<Response> {
+/** The database, AI, alerts and limits, shared by the website chat and Messenger. */
+export function depsFromEnv(env: NodeJS.ProcessEnv = process.env): HandlerDeps {
   const isProduction = env.VERCEL_ENV === 'production';
 
   let store: LeadStore;
@@ -50,7 +52,7 @@ export function handlerFromEnv(env: NodeJS.ProcessEnv = process.env): (request: 
     console.warn('[inquiry] INQUIRY_IP_HASH_SALT not set: IP hashes are unsalted.');
   }
 
-  return createInquiryHandler({
+  return {
     store,
     notifier,
     agent: new OpenAIAgent(undefined, undefined, env.INQUIRY_OPENAI_MODEL || DEFAULT_MODEL),
@@ -58,6 +60,34 @@ export function handlerFromEnv(env: NodeJS.ProcessEnv = process.env): (request: 
       allowedOrigins: parseAllowedOrigins(env.INQUIRY_ALLOWED_ORIGINS),
       ipHashSalt: env.INQUIRY_IP_HASH_SALT ?? '',
       alertsReachTeam: channels.length > 0,
+    },
+  };
+}
+
+/** POST /api/inquiry, the website chat. */
+export function handlerFromEnv(env: NodeJS.ProcessEnv = process.env): (request: Request) => Promise<Response> {
+  return createInquiryHandler(depsFromEnv(env));
+}
+
+/**
+ * /api/messenger, the Facebook Page webhook. `defer` keeps the reply running after Meta gets its
+ * quick answer (Vercel waitUntil).
+ */
+export function messengerHandlerFromEnv(
+  env: NodeJS.ProcessEnv = process.env,
+  defer?: (work: Promise<unknown>) => void,
+): (request: Request) => Promise<Response> {
+  const missing = ['INQUIRY_MESSENGER_PAGE_TOKEN', 'INQUIRY_MESSENGER_APP_SECRET', 'INQUIRY_MESSENGER_VERIFY_TOKEN'].filter((k) => !env[k]);
+  if (missing.length) console.warn(`[messenger] ${missing.join(', ')} not set: Messenger messages are refused.`);
+  return createMessengerHandler({
+    conversation: createConversation(depsFromEnv(env)),
+    defer,
+    config: {
+      pageAccessToken: env.INQUIRY_MESSENGER_PAGE_TOKEN ?? '',
+      appSecret: env.INQUIRY_MESSENGER_APP_SECRET ?? '',
+      verifyToken: env.INQUIRY_MESSENGER_VERIFY_TOKEN ?? '',
+      salt: env.INQUIRY_IP_HASH_SALT ?? '',
+      graphVersion: env.INQUIRY_MESSENGER_GRAPH_VERSION,
     },
   });
 }

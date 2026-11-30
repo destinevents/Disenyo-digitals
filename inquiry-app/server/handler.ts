@@ -1,7 +1,7 @@
 // POST /api/inquiry (06_API_SPEC.md). Built from injected parts so it can be tested
 // without OpenAI, Supabase or Telegram.
 import { createHash } from 'node:crypto';
-import { BUSINESS_TYPES, linksForFlags, matchQuickIntent, mergeQuickReplies, quickAnswer, type ChatLink } from './actions.js';
+import { BUSINESS_TYPES, linksForFlags, matchQuickIntent, mergeQuickReplies, PHONE_LINK, quickAnswer, type ChatLink } from './actions.js';
 import { AgentUnavailableError } from './agent.js';
 import { decideStage, hasContact, isDeletionRequest, mergeFields, needsAlert } from './readiness.js';
 import type { Agent, AlertKind, ChatMessage, LeadSession, LeadStore, LeadUpdate, Notifier, Source, Stage } from './types.js';
@@ -93,7 +93,40 @@ function newSession(sessionId: string): LeadSession {
   };
 }
 
-export function createInquiryHandler(deps: HandlerDeps): (request: Request) => Promise<Response> {
+
+/** Messenger: after someone asks for a person, the bot stays quiet this long so staff can reply. */
+export const MESSENGER_HANDOFF_MS = 24 * 60 * 60 * 1000;
+
+export const MESSENGER_HANDOFF_REPLY =
+  "Of course! A Disenyo team member will reply to you right here in Messenger. You can also call or text us at 0906 571 3298.";
+
+/** Which chat the message came from. Messenger can reach the person in the same chat. */
+export type Channel = 'web' | 'messenger';
+
+export interface ConversationInput {
+  sessionId: string;
+  message: string;
+  source: Source;
+  /** Rate-limit key, before hashing: the visitor's IP on the web, the sender id on Messenger. */
+  rateKey: string;
+  channel?: Channel;
+}
+
+export type ConversationResult =
+  | { status: 200; body: InquiryResponse }
+  /** Messenger: a team member has taken over this chat, so the bot doesn't reply. */
+  | { status: 200; paused: true }
+  | { status: 429 | 503; body: { error: string; message: string } };
+
+export interface Conversation {
+  reply(input: ConversationInput): Promise<ConversationResult>;
+}
+
+/**
+ * The chat itself: rate limits, fixed replies, the AI, saving the lead and alerts. Shared by the
+ * website (createInquiryHandler) and Messenger (server/messenger.ts).
+ */
+export function createConversation(deps: HandlerDeps): Conversation {
   const now = deps.now ?? (() => new Date());
   const log = deps.log ?? console;
   const { store, agent, notifier, config } = deps;
@@ -129,6 +162,181 @@ export function createInquiryHandler(deps: HandlerDeps): (request: Request) => P
     return true;
   }
 
+  async function reply(input: ConversationInput): Promise<ConversationResult> {
+    const { sessionId, message, source } = input;
+    const channel = input.channel ?? 'web';
+    const fallback = { error: 'unavailable', message: `Please message us at ${CONTACT_EMAIL}` };
+    const ipHash = hashIp(input.rateKey, config.ipHashSalt);
+
+    let session: LeadSession;
+    try {
+      session = (await store.getSession(sessionId)) ?? newSession(sessionId);
+    } catch (error) {
+      log.error('[inquiry] failed to load session', sessionId, error);
+      return { status: 503, body: fallback };
+    }
+
+    const at = now().toISOString();
+    const userMessage: ChatMessage = { role: 'user', content: message, at };
+    const base = {
+      sessionId,
+      source,
+      ipHash,
+      consentAt: session.consentAt,
+      alertedAt: session.alertedAt,
+    };
+    const keep = { stage: session.stage, score: session.score, summary: session.summary, fields: session.fields };
+
+    // Messenger: while a team member is handling the chat, just record the message.
+    if (channel === 'messenger' && handedOffRecently(session.messages, now())) {
+      await save({ ...base, ...keep, messages: [...session.messages, userMessage] });
+      return { status: 200, paused: true };
+    }
+
+    const userMessages = session.messages.filter((m) => m.role === 'user').length;
+    if (userMessages >= SESSION_MESSAGE_LIMIT) {
+      return { status: 429, body: { error: 'session_limit', message: `Please message us at ${CONTACT_EMAIL}` } };
+    }
+
+    let ipAllowed: boolean;
+    try {
+      ipAllowed = await store.hitIpLimit(ipHash, IP_HOURLY_LIMIT);
+    } catch (error) {
+      log.error('[inquiry] rate-limit check failed', error);
+      return { status: 503, body: fallback };
+    }
+    if (!ipAllowed) {
+      return { status: 429, body: { error: 'ip_limit', message: `Please message us at ${CONTACT_EMAIL}` } };
+    }
+
+    // "Delete my data" is handled in code so it never depends on the model.
+    if (isDeletionRequest(message)) {
+      const update: LeadUpdate = { ...base, ...keep, stage: 'handoff', messages: [...session.messages, userMessage] };
+      // Only say the team was told if the alert really went out.
+      const delivered = config.alertsReachTeam !== false && (await alertOnce('deletion_request', update, 'data deletion request'));
+      const text = delivered ? DELETION_REPLY : DELETION_REPLY_EMAIL_US;
+      await save({ ...update, messages: [...update.messages, { role: 'assistant', content: text, at }] });
+      return { status: 200, body: { reply: text, quickReplies: [], stage: 'handoff' } };
+    }
+
+    // Brochure, demo, booking, "talk to a person" and business-type answers get fixed replies with
+    // the right links, straight away and without an AI call. Nothing is sent to the team from the
+    // web chat: Calendly collects the visitor's details and emails the team for each booking.
+    const intent = matchQuickIntent(message);
+
+    // Messenger: the team can answer in this same chat, so hand over instead of listing contacts.
+    if (intent === 'person' && channel === 'messenger') {
+      const { stage, score } = decideStage(session.stage, session.fields, {
+        stage: 'qualifying',
+        score: session.score ?? 2,
+        requestedHuman: true,
+        requestedCall: false,
+        handoffReason: null,
+      });
+      const assistant: ChatMessage = { role: 'assistant', content: MESSENGER_HANDOFF_REPLY, at, handoff: true };
+      const update: LeadUpdate = { ...base, ...keep, stage, score, messages: [...session.messages, userMessage, assistant] };
+      await save(update);
+      if (!session.alertedAt) await alertOnce('lead', update, 'asked for a person on Messenger: reply in the Page inbox');
+      return {
+        status: 200,
+        body: { reply: MESSENGER_HANDOFF_REPLY, quickReplies: [], stage, links: [PHONE_LINK] },
+      };
+    }
+
+    if (intent) {
+      const answer = quickAnswer(intent, message);
+      const fields = answer.industry ? { ...session.fields, industry: answer.industry } : session.fields;
+      const { stage, score } = decideStage(session.stage, fields, {
+        stage: 'qualifying',
+        score: session.score ?? 2,
+        requestedHuman: answer.requestedHuman,
+        requestedCall: answer.requestedCall,
+        handoffReason: null,
+      });
+      const replies: ChatMessage[] = [{ role: 'assistant', content: answer.reply, at, links: answer.links }];
+      if (answer.followUp) replies.push({ role: 'assistant', content: answer.followUp.reply, at, links: answer.followUp.links });
+      await save({
+        ...base,
+        stage,
+        score,
+        summary: session.summary,
+        fields,
+        messages: [...session.messages, userMessage, ...replies],
+      });
+      const response: InquiryResponse = { reply: answer.reply, quickReplies: answer.quickReplies, stage, links: answer.links };
+      if (answer.followUp) response.followUp = answer.followUp;
+      return { status: 200, body: response };
+    }
+
+    let result;
+    try {
+      result = await agent.respond({ history: session.messages, message });
+    } catch (error) {
+      const reason = error instanceof AgentUnavailableError ? error.message : error;
+      log.error('[inquiry] assistant unavailable', sessionId, reason);
+      // The message is still saved (06_API_SPEC.md), so the team can follow up.
+      await save({ ...base, ...keep, messages: [...session.messages, userMessage] });
+      return { status: 503, body: fallback };
+    }
+
+    const fields = mergeFields(session.fields, result.fields);
+    const { stage, score } = decideStage(session.stage, fields, result);
+
+    const consentAlreadyShown = session.messages.some((m) => m.consentNotice);
+    const showConsent = !consentAlreadyShown && (result.askingForContact || hasContact(fields));
+    // Consent is recorded when contact details are given after the notice was shown.
+    const consentAt = session.consentAt ?? (consentAlreadyShown && hasContact(fields) ? at : null);
+
+    const links = linksForFlags(result);
+    const assistantMessage: ChatMessage = { role: 'assistant', content: result.reply, at };
+    if (links.length) assistantMessage.links = links;
+    if (showConsent) assistantMessage.consentNotice = true;
+
+    const update: LeadUpdate = {
+      ...base,
+      stage,
+      score,
+      summary: result.summary || session.summary,
+      fields,
+      messages: [...session.messages, userMessage, assistantMessage],
+      consentAt,
+    };
+
+    await save(update);
+
+    // Alert only when the team can act on it: the prospect left a phone or email, or (Messenger)
+    // the team can reply in the same chat. Web visitors are sent to Calendly, which emails the team.
+    const reachable = hasContact(fields) || channel === 'messenger';
+    if (needsAlert(stage) && !session.alertedAt && reachable) {
+      await alertOnce('lead', update, result.handoffReason ?? (result.requestedHuman ? 'asked for a person' : null));
+    }
+
+    const response: InquiryResponse = { reply: result.reply, quickReplies: mergeQuickReplies(result.quickReplies), stage };
+    if (links.length) response.links = links;
+    // Once they've asked about a service, the page offers a "type of business" dropdown instead of
+    // the AI asking for their industry (the dropdown then shows the matching demo and booking).
+    if (fields.service_type && !fields.industry && !result.requestedHuman) response.businessPicker = { prompt: BUSINESS_PICKER_PROMPT, options: [...BUSINESS_TYPES] };
+    if (showConsent) response.consentNotice = CONSENT_NOTICE;
+    return { status: 200, body: response };
+  }
+
+  return { reply };
+}
+
+/** True when the bot handed this Messenger chat to the team within MESSENGER_HANDOFF_MS. */
+export function handedOffRecently(messages: ChatMessage[], now: Date): boolean {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i]!;
+    if (m.role === 'assistant' && m.handoff) return now.getTime() - Date.parse(m.at) < MESSENGER_HANDOFF_MS;
+  }
+  return false;
+}
+
+/** The website's POST /api/inquiry: origin and input checks, then the shared conversation. */
+export function createInquiryHandler(deps: HandlerDeps): (request: Request) => Promise<Response> {
+  const { config } = deps;
+  const conversation = createConversation(deps);
+
   return async function handle(request: Request): Promise<Response> {
     const origin = request.headers.get('origin');
     const originOk = isOriginAllowed(origin, config.allowedOrigins);
@@ -160,144 +368,8 @@ export function createInquiryHandler(deps: HandlerDeps): (request: Request) => P
     if (!parsed.ok) return json(400, { error: parsed.error, message: 'Please type a shorter message.' }, corsOrigin);
     const { sessionId, message, source } = parsed.value;
 
-    const fallback = { error: 'unavailable', message: `Please message us at ${CONTACT_EMAIL}` };
-    const ipHash = hashIp(clientIp(request), config.ipHashSalt);
-
-    let session: LeadSession;
-    try {
-      session = (await store.getSession(sessionId)) ?? newSession(sessionId);
-    } catch (error) {
-      log.error('[inquiry] failed to load session', sessionId, error);
-      return json(503, fallback, corsOrigin);
-    }
-
-    const userMessages = session.messages.filter((m) => m.role === 'user').length;
-    if (userMessages >= SESSION_MESSAGE_LIMIT) {
-      return json(429, { error: 'session_limit', message: `Please message us at ${CONTACT_EMAIL}` }, corsOrigin);
-    }
-
-    let ipAllowed: boolean;
-    try {
-      ipAllowed = await store.hitIpLimit(ipHash, IP_HOURLY_LIMIT);
-    } catch (error) {
-      log.error('[inquiry] rate-limit check failed', error);
-      return json(503, fallback, corsOrigin);
-    }
-    if (!ipAllowed) {
-      return json(429, { error: 'ip_limit', message: `Please message us at ${CONTACT_EMAIL}` }, corsOrigin);
-    }
-
-    const at = now().toISOString();
-    const userMessage: ChatMessage = { role: 'user', content: message, at };
-    const base = {
-      sessionId,
-      source: source as Source,
-      ipHash,
-      consentAt: session.consentAt,
-      alertedAt: session.alertedAt,
-    };
-
-    // "Delete my data" is handled in code so it never depends on the model.
-    if (isDeletionRequest(message)) {
-      const update: LeadUpdate = {
-        ...base,
-        stage: 'handoff',
-        score: session.score,
-        summary: session.summary,
-        fields: session.fields,
-        messages: [...session.messages, userMessage],
-      };
-      // Only say the team was told if the alert really went out.
-      const delivered = config.alertsReachTeam !== false && (await alertOnce('deletion_request', update, 'data deletion request'));
-      const reply = delivered ? DELETION_REPLY : DELETION_REPLY_EMAIL_US;
-      await save({ ...update, messages: [...update.messages, { role: 'assistant', content: reply, at }] });
-      return json(200, { reply, quickReplies: [], stage: 'handoff' } satisfies InquiryResponse, corsOrigin);
-    }
-
-    // Brochure, demo, booking, "talk to a person" and business-type answers get fixed replies with
-    // the right links, straight away and without an AI call. Nothing is sent to the team from the
-    // chat: Calendly collects the visitor's details and emails the team for each booking.
-    const intent = matchQuickIntent(message);
-    if (intent) {
-      const answer = quickAnswer(intent, message);
-      const fields = answer.industry ? { ...session.fields, industry: answer.industry } : session.fields;
-      const { stage, score } = decideStage(session.stage, fields, {
-        stage: 'qualifying',
-        score: session.score ?? 2,
-        requestedHuman: answer.requestedHuman,
-        requestedCall: answer.requestedCall,
-        handoffReason: null,
-      });
-      const replies: ChatMessage[] = [{ role: 'assistant', content: answer.reply, at, links: answer.links }];
-      if (answer.followUp) replies.push({ role: 'assistant', content: answer.followUp.reply, at, links: answer.followUp.links });
-      await save({
-        ...base,
-        stage,
-        score,
-        summary: session.summary,
-        fields,
-        messages: [...session.messages, userMessage, ...replies],
-      });
-      const response: InquiryResponse = { reply: answer.reply, quickReplies: answer.quickReplies, stage, links: answer.links };
-      if (answer.followUp) response.followUp = answer.followUp;
-      return json(200, response, corsOrigin);
-    }
-
-    let result;
-    try {
-      result = await agent.respond({ history: session.messages, message });
-    } catch (error) {
-      const reason = error instanceof AgentUnavailableError ? error.message : error;
-      log.error('[inquiry] assistant unavailable', sessionId, reason);
-      // The message is still saved (06_API_SPEC.md), so the team can follow up.
-      await save({
-        ...base,
-        stage: session.stage,
-        score: session.score,
-        summary: session.summary,
-        fields: session.fields,
-        messages: [...session.messages, userMessage],
-      });
-      return json(503, fallback, corsOrigin);
-    }
-
-    const fields = mergeFields(session.fields, result.fields);
-    const { stage, score } = decideStage(session.stage, fields, result);
-
-    const consentAlreadyShown = session.messages.some((m) => m.consentNotice);
-    const showConsent = !consentAlreadyShown && (result.askingForContact || hasContact(fields));
-    // Consent is recorded when contact details are given after the notice was shown.
-    const consentAt = session.consentAt ?? (consentAlreadyShown && hasContact(fields) ? at : null);
-
-    const links = linksForFlags(result);
-    const assistantMessage: ChatMessage = { role: 'assistant', content: result.reply, at };
-    if (links.length) assistantMessage.links = links;
-    if (showConsent) assistantMessage.consentNotice = true;
-
-    const update: LeadUpdate = {
-      ...base,
-      stage,
-      score,
-      summary: result.summary || session.summary,
-      fields,
-      messages: [...session.messages, userMessage, assistantMessage],
-      consentAt,
-    };
-
-    await save(update);
-
-    // Alert only when the team can act on it: the prospect left a phone or email in the chat.
-    // Everyone else is sent to Calendly, which emails the team for each booking.
-    if (needsAlert(stage) && !session.alertedAt && hasContact(fields)) {
-      await alertOnce('lead', update, result.handoffReason ?? (result.requestedHuman ? 'asked for a person' : null));
-    }
-
-    const response: InquiryResponse = { reply: result.reply, quickReplies: mergeQuickReplies(result.quickReplies), stage };
-    if (links.length) response.links = links;
-    // Once they've asked about a service, the page offers a "type of business" dropdown instead of
-    // the AI asking for their industry (the dropdown then shows the matching demo and booking).
-    if (fields.service_type && !fields.industry && !result.requestedHuman) response.businessPicker = { prompt: BUSINESS_PICKER_PROMPT, options: [...BUSINESS_TYPES] };
-    if (showConsent) response.consentNotice = CONSENT_NOTICE;
-    return json(200, response, corsOrigin);
+    const result = await conversation.reply({ sessionId, message, source, rateKey: clientIp(request), channel: 'web' });
+    if ('paused' in result) return json(200, { reply: '', quickReplies: [], stage: 'handoff' }, corsOrigin);
+    return json(result.status, result.body, corsOrigin);
   };
 }
