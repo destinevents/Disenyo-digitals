@@ -168,6 +168,21 @@ describe('Messenger webhook: replies', () => {
     expect(sent.filter((s) => s.body.message)).toHaveLength(1);
   });
 
+  it('ignores system notices with no text and no attachment (e.g. the AI-agent hand-over line)', async () => {
+    const { handle, sent, settle } = setup();
+    await handle(webhook([{ sender: { id: PSID }, message: { mid: 'sys1' } }, { sender: { id: PSID }, message: { mid: 'sys2', text: '  ' } }]));
+    await settle();
+    expect(sent).toHaveLength(0);
+  });
+
+  it('answers a normal text right after a system notice', async () => {
+    const { handle, messages, settle } = setup();
+    await handle(webhook([{ sender: { id: PSID }, message: { mid: 'sys3' } }, text('hello inquiry po sana')]));
+    await settle();
+    expect(messages()).toHaveLength(1);
+    expect(messages()[0]).not.toEqual({ text: ONLY_TEXT_REPLY });
+  });
+
   it('asks for text when someone sends only a photo or sticker', async () => {
     const { handle, messages, settle } = setup();
     await handle(webhook([{ sender: { id: PSID }, message: { mid: 'a1', attachments: [{ type: 'image' }] } }]));

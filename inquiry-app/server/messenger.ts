@@ -252,13 +252,25 @@ export function createMessengerHandler(deps: MessengerDeps): (request: Request) 
           if (seen.size > 500) seen.delete(seen.values().next().value!);
         }
 
+        // What kind of event this is, never its content (helps when Meta changes its payloads).
+        log.warn?.('[messenger] event', Object.keys(event).filter((k) => k !== 'sender' && k !== 'recipient').join(','),
+          event.message ? `message:${Object.keys(event.message).join(',')}` : '');
+
         let text: string | null;
         if (event.message) {
-          text = event.message.quick_reply?.payload ?? event.message.text ?? null;
+          const typed = event.message.quick_reply?.payload ?? event.message.text;
+          if (typed?.trim()) {
+            text = typed;
+          } else if (event.message.attachments?.length) {
+            text = null; // a photo, sticker, voice note or file: ask them to type
+          } else {
+            continue; // a system notice with no text (e.g. "no longer chatting with an AI agent")
+          }
         } else if (event.postback) {
           text = event.postback.payload || event.postback.title || null;
+          if (!text) continue;
         } else {
-          continue; // delivery and read receipts
+          continue; // delivery and read receipts, hand-over notices
         }
         defer(handleEvent(psid, text));
       }
