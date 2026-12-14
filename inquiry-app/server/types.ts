@@ -65,6 +65,8 @@ export interface ChatMessage {
   links?: { label: string; url: string }[];
   /** Messenger only: a team member takes over from here, so the bot stays quiet for a while. */
   handoff?: boolean;
+  /** Messenger only: "bot on" was typed here, which ends an earlier hand-over. */
+  resume?: boolean;
 }
 
 /** What the server knows about one chat session (one inquiry_leads row). */

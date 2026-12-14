@@ -100,6 +100,11 @@ export const MESSENGER_HANDOFF_MS = 24 * 60 * 60 * 1000;
 export const MESSENGER_HANDOFF_REPLY =
   "Of course! A Disenyo team member will reply to you right here in Messenger. You can also call or text us at 0906 571 3298.";
 
+/** Messenger: typing exactly "bot on" ends the hand-over, so the bot answers again in that chat. */
+const BOT_ON = /^\s*bot\s+on\s*[.!]*\s*$/i;
+
+export const BOT_ON_REPLY = "Hi, I'm back! 😊 Ask me anything about Disenyo's services.";
+
 /** Which chat the message came from. Messenger can reach the person in the same chat. */
 export type Channel = 'web' | 'messenger';
 
@@ -186,6 +191,13 @@ export function createConversation(deps: HandlerDeps): Conversation {
       alertedAt: session.alertedAt,
     };
     const keep = { stage: session.stage, score: session.score, summary: session.summary, fields: session.fields };
+
+    // Messenger: "bot on" switches the bot back on in this chat, even during a hand-over.
+    if (channel === 'messenger' && BOT_ON.test(message)) {
+      const assistant: ChatMessage = { role: 'assistant', content: BOT_ON_REPLY, at, resume: true };
+      await save({ ...base, ...keep, messages: [...session.messages, userMessage, assistant] });
+      return { status: 200, body: { reply: BOT_ON_REPLY, quickReplies: [], stage: session.stage } };
+    }
 
     // Messenger: while a team member is handling the chat, just record the message.
     if (channel === 'messenger' && handedOffRecently(session.messages, now())) {
@@ -323,10 +335,14 @@ export function createConversation(deps: HandlerDeps): Conversation {
   return { reply };
 }
 
-/** True when the bot handed this Messenger chat to the team within MESSENGER_HANDOFF_MS. */
+/**
+ * True when the bot handed this Messenger chat to the team within MESSENGER_HANDOFF_MS and no
+ * "bot on" came after it.
+ */
 export function handedOffRecently(messages: ChatMessage[], now: Date): boolean {
   for (let i = messages.length - 1; i >= 0; i--) {
     const m = messages[i]!;
+    if (m.role === 'assistant' && m.resume) return false;
     if (m.role === 'assistant' && m.handoff) return now.getTime() - Date.parse(m.at) < MESSENGER_HANDOFF_MS;
   }
   return false;

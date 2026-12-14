@@ -1,6 +1,6 @@
 import { createHmac } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
-import { createConversation, MESSENGER_HANDOFF_MS, MESSENGER_HANDOFF_REPLY } from '../server/handler.js';
+import { BOT_ON_REPLY, createConversation, MESSENGER_HANDOFF_MS, MESSENGER_HANDOFF_REPLY } from '../server/handler.js';
 import {
   createMessengerHandler,
   isSignatureValid,
@@ -238,6 +238,59 @@ describe('Messenger: talking to a person', () => {
     await handle(webhook([text('Magkano website?')]));
     await settle();
     expect(messages().length).toBeGreaterThan(before);
+  });
+
+  it('"bot on" ends the hand-over at once, and the bot answers again', async () => {
+    let clock = new Date('2026-12-01T00:00:00Z');
+    const { handle, messages, agent, store, settle } = setup({ now: () => clock });
+    await handle(webhook([text('Talk to a person')]));
+    await settle();
+
+    clock = new Date(clock.getTime() + 60_000);
+    await handle(webhook([text('Bot on!')]));
+    await settle();
+    expect(messages().at(-1)).toMatchObject({ text: BOT_ON_REPLY });
+    expect(agent.respond).not.toHaveBeenCalled();
+    expect(store.leads.get(sessionIdForSender(PSID, 'salt'))!.messages.at(-1)).toMatchObject({ content: BOT_ON_REPLY, resume: true });
+
+    clock = new Date(clock.getTime() + 60_000);
+    await handle(webhook([text('Magkano website?')]));
+    await settle();
+    expect(messages().at(-1)).toMatchObject({ text: 'Our websites start at ₱10,000.' });
+  });
+
+  it('a new "Talk to a person" after "bot on" hands over again', async () => {
+    let clock = new Date('2026-12-01T00:00:00Z');
+    const { handle, messages, settle } = setup({ now: () => clock });
+    for (const t of ['Talk to a person', 'bot on', 'Talk to a person']) {
+      clock = new Date(clock.getTime() + 60_000);
+      await handle(webhook([text(t)]));
+      await settle();
+    }
+    const before = messages().length;
+    await handle(webhook([text('Hello?')]));
+    await settle();
+    expect(messages()).toHaveLength(before);
+  });
+
+  it('"bot on" without a hand-over just says the bot is on, with no AI call', async () => {
+    const { handle, messages, agent, settle } = setup();
+    await handle(webhook([text('  BOT ON  ')]));
+    await settle();
+    expect(messages()).toEqual([expect.objectContaining({ text: BOT_ON_REPLY })]);
+    expect(agent.respond).not.toHaveBeenCalled();
+  });
+
+  it('only the exact words "bot on" switch it on', async () => {
+    let clock = new Date('2026-12-01T00:00:00Z');
+    const { handle, messages, settle } = setup({ now: () => clock });
+    await handle(webhook([text('Talk to a person')]));
+    await settle();
+    const before = messages().length;
+    clock = new Date(clock.getTime() + 60_000);
+    await handle(webhook([text('is the bot on?')]));
+    await settle();
+    expect(messages()).toHaveLength(before);
   });
 
   it('hands over to the team when the chat reaches the message limit', async () => {

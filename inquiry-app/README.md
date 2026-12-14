@@ -99,7 +99,7 @@ The same assistant answers messages sent to the Disenyo Facebook Page, through `
 - **Webhook:** callback URL `https://disenyodigitals.com/api/messenger`, verify token = `INQUIRY_MESSENGER_VERIFY_TOKEN`, subscribe to `messages` and `messaging_postbacks`. Every call is checked against the App Secret (`X-Hub-Signature-256`); anything else is refused.
 - Meta wants an answer within 5 seconds, so the webhook answers at once and sends the reply in the background (Vercel `waitUntil`), with a typing indicator meanwhile.
 - Same replies as the website: links become buttons (3 per message, titles shortened to Messenger's 20 characters), quick-reply chips become Messenger quick replies, and the "type of business" dropdown becomes quick replies.
-- **"Talk to a person"** in Messenger: the bot says a team member will reply there, emails the team an alert (reply in the Page inbox / Meta Business Suite), and stays quiet in that chat for 24 hours so it doesn't talk over staff. Messages during that time are still saved.
+- **"Talk to a person"** in Messenger: the bot says a team member will reply there, emails the team an alert (reply in the Page inbox / Meta Business Suite), and stays quiet in that chat for 24 hours so it doesn't talk over staff. Messages during that time are still saved. Typing exactly **bot on** in the chat switches the bot back on at once (handy for testing); a later "Talk to a person" hands over again.
 - Chats are saved in `inquiry_leads` with source `messenger`, one session per Messenger user. Photos and stickers get "please type your question".
 - Until the Meta app passes App Review for `pages_messaging`, only people with a role on the app (admins, developers, testers) get replies.
 
