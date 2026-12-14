@@ -8,7 +8,7 @@ const TRANSCRIPT_KEY = 'disenyo-inquiry:transcript';
 const SOURCES: Source[] = ['heyzine', 'link', 'qr', 'website'];
 
 const OPENING =
-  "Hi! I'm Disenyo's AI assistant. I can tell you about our AI systems, websites and digital solutions, and help you get a quote. Browse our brochure, watch a demo, or tell me what you're looking to build.";
+  "Hi hi! I'm Disenyo's AI assistant 😊 Ask me anything about our AI systems, websites and digital solutions. You can browse our brochure, watch a demo, or just tell me what you want to build!";
 const OPENING_CHIPS = ['Browse service brochure', 'Watch demo', 'Specific business demo', 'Talk to a person'];
 // These buttons open the Calendly booking page in a new tab (and still show the reply in the chat).
 const CALENDLY_CHIPS = ['Book a call'];
