@@ -131,7 +131,7 @@ The same assistant answers messages sent to the Disenyo Facebook Page, through `
 ## Costs and limits
 
 - Model: `gpt-6-luna` (US$0.10 / $0.50 per million input / output tokens, about ₱0.30 per conversation), with reasoning off and at most 800 output tokens. OpenAI caches the repeated rules and knowledge base automatically. Responses are sent with `store: false`, so OpenAI doesn't keep the chats.
-- Limits: 20 messages per session, 30 per IP per hour, 2,000 characters per message.
+- Limits: 20 messages per session, 30 per IP per hour, 2,000 characters per message. A Messenger chat never ends (one per person), so there the 20 counts only the last 24 hours, and only the latest 40 messages are kept (HQ refuses more than 60 per chat).
 - Set a monthly budget in the OpenAI dashboard.
 
 ## Privacy

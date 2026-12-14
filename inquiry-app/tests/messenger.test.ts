@@ -8,6 +8,9 @@ import {
   createConversation,
   MESSENGER_HANDOFF_MS,
   MESSENGER_HANDOFF_REPLY,
+  MESSENGER_KEEP_MESSAGES,
+  MESSENGER_LIMIT_WINDOW_MS,
+  SESSION_MESSAGE_LIMIT,
 } from '../server/handler.js';
 import {
   createMessengerHandler,
@@ -368,6 +371,54 @@ describe('Messenger: talking to a person', () => {
     for (let i = 0; i < 21; i++) await handle(webhook([text(`question ${i}`)]));
     await settle();
     expect(messages().at(-1)).toEqual({ text: LIMIT_REPLY });
+  });
+});
+
+describe('Messenger: limits for a chat that lasts forever', () => {
+  it('counts only the last 24 hours toward the message limit, so the bot answers again the next day', async () => {
+    let clock = new Date('2026-12-01T00:00:00Z');
+    const { handle, messages, settle } = setup({ now: () => clock });
+    for (let i = 0; i < SESSION_MESSAGE_LIMIT; i++) {
+      clock = new Date(clock.getTime() + 1000);
+      await handle(webhook([text(`question ${i}`)]));
+    }
+    await handle(webhook([text('one more')]));
+    await settle();
+    expect(messages().at(-1)).toEqual({ text: LIMIT_REPLY });
+
+    clock = new Date(clock.getTime() + MESSENGER_LIMIT_WINDOW_MS);
+    await handle(webhook([text('Magkano website?')]));
+    await settle();
+    expect(messages().at(-1)).toMatchObject({ text: 'Our websites start at ₱10,000.' });
+  });
+
+  it('keeps only the most recent messages, so the chat can always be saved', async () => {
+    let clock = new Date('2026-12-01T00:00:00Z');
+    const { handle, store, settle } = setup({ now: () => clock });
+    await handle(webhook([text('Talk to a person')]));
+    for (let i = 0; i < MESSENGER_KEEP_MESSAGES + 10; i++) {
+      clock = new Date(clock.getTime() + 1000);
+      await handle(webhook([text(`waiting ${i}`)]));
+    }
+    await settle();
+    const saved = store.leads.get(sessionIdForSender(PSID, 'salt'))!.messages;
+    expect(saved).toHaveLength(MESSENGER_KEEP_MESSAGES);
+    expect(saved.at(-1)!.content).toBe(`waiting ${MESSENGER_KEEP_MESSAGES + 9}`);
+  });
+
+  it('keeps the hand-over marker when trimming, so the bot stays quiet', async () => {
+    let clock = new Date('2026-12-01T00:00:00Z');
+    const { handle, messages, store, settle } = setup({ now: () => clock });
+    await handle(webhook([text('Talk to a person')]));
+    await settle();
+    const before = messages().length;
+    for (let i = 0; i < MESSENGER_KEEP_MESSAGES + 10; i++) {
+      clock = new Date(clock.getTime() + 1000);
+      await handle(webhook([text(`waiting ${i}`)]));
+    }
+    await settle();
+    expect(messages()).toHaveLength(before);
+    expect(store.leads.get(sessionIdForSender(PSID, 'salt'))!.messages.some((m) => m.handoff)).toBe(true);
   });
 });
 

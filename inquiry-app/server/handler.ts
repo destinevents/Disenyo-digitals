@@ -11,6 +11,25 @@ import { isOriginAllowed, parseInquiryRequest } from './validate.js';
 export const SESSION_MESSAGE_LIMIT = 20;
 export const IP_HOURLY_LIMIT = 30;
 
+/**
+ * A Messenger chat never ends (one session per person), so its message limit counts only this
+ * window, and only the most recent messages are kept (HQ refuses more than 60 per chat).
+ */
+export const MESSENGER_LIMIT_WINDOW_MS = 24 * 60 * 60 * 1000;
+export const MESSENGER_KEEP_MESSAGES = 40;
+
+/** The most recent messages, keeping the latest hand-over or "bot on" marker so the bot's state survives. */
+export function trimMessages(messages: ChatMessage[], max = MESSENGER_KEEP_MESSAGES): ChatMessage[] {
+  if (messages.length <= max) return messages;
+  const kept = messages.slice(-max);
+  let marker: ChatMessage | undefined;
+  for (let i = messages.length - 1; i >= 0 && !marker; i--) {
+    const m = messages[i]!;
+    if (m.role === 'assistant' && (m.handoff || m.resume)) marker = m;
+  }
+  return marker && !kept.includes(marker) ? [marker, ...kept.slice(1)] : kept;
+}
+
 export const CONTACT_EMAIL = 'info@destinevents.biz';
 
 /** Shown once, before contact details are asked for (05_SECURITY.md, RA 10173). */
@@ -154,6 +173,7 @@ export function createConversation(deps: HandlerDeps): Conversation {
   const { store, agent, notifier, config } = deps;
 
   async function save(update: LeadUpdate): Promise<boolean> {
+    if (update.source === 'messenger') update = { ...update, messages: trimMessages(update.messages) };
     try {
       await store.saveSession(update);
       return true;
@@ -230,7 +250,9 @@ export function createConversation(deps: HandlerDeps): Conversation {
       return { status: 200, paused: true };
     }
 
-    const userMessages = session.messages.filter((m) => m.role === 'user').length;
+    // Messenger chats never end, so only the last 24 hours count there.
+    const counted = channel === 'messenger' ? (m: ChatMessage) => now().getTime() - Date.parse(m.at) < MESSENGER_LIMIT_WINDOW_MS : () => true;
+    const userMessages = session.messages.filter((m) => m.role === 'user' && counted(m)).length;
     if (userMessages >= SESSION_MESSAGE_LIMIT) {
       return { status: 429, body: { error: 'session_limit', message: `Please message us at ${CONTACT_EMAIL}` } };
     }
