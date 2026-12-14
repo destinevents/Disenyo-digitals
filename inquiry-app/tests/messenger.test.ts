@@ -1,6 +1,14 @@
 import { createHmac } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
-import { BOT_ON_REPLY, createConversation, MESSENGER_HANDOFF_MS, MESSENGER_HANDOFF_REPLY } from '../server/handler.js';
+import {
+  AI_INTRO_EN,
+  AI_INTRO_TL,
+  aiIntroFor,
+  BOT_ON_REPLY,
+  createConversation,
+  MESSENGER_HANDOFF_MS,
+  MESSENGER_HANDOFF_REPLY,
+} from '../server/handler.js';
 import {
   createMessengerHandler,
   isSignatureValid,
@@ -113,7 +121,8 @@ describe('Messenger webhook: replies', () => {
     expect(res.status).toBe(200);
     expect(await res.text()).toBe('EVENT_RECEIVED');
     await settle();
-    expect(messages()[0]).toMatchObject({ text: 'Our websites start at ₱10,000.' });
+    expect(messages()[0]).toEqual({ text: AI_INTRO_TL });
+    expect(messages()[1]).toMatchObject({ text: 'Our websites start at ₱10,000.' });
     expect(urls[0]).toMatch(/^https:\/\/graph\.facebook\.com\/v\d+\.\d+\/me\/messages\?access_token=PAGE_TOKEN$/);
   });
 
@@ -165,7 +174,8 @@ describe('Messenger webhook: replies', () => {
     await handle(webhook([text('hello', 'same-mid')]));
     await handle(webhook([text('hello', 'same-mid')]));
     await settle();
-    expect(sent.filter((s) => s.body.message)).toHaveLength(1);
+    // Answered once: the AI intro of a new chat, then the reply.
+    expect(sent.filter((s) => s.body.message)).toHaveLength(2);
   });
 
   it('ignores system notices with no text and no attachment (e.g. the AI-agent hand-over line)', async () => {
@@ -179,8 +189,9 @@ describe('Messenger webhook: replies', () => {
     const { handle, messages, settle } = setup();
     await handle(webhook([{ sender: { id: PSID }, message: { mid: 'sys3' } }, text('hello inquiry po sana')]));
     await settle();
-    expect(messages()).toHaveLength(1);
-    expect(messages()[0]).not.toEqual({ text: ONLY_TEXT_REPLY });
+    expect(messages()).toHaveLength(2);
+    expect(messages()[0]).toEqual({ text: AI_INTRO_TL });
+    expect(messages()[1]).not.toEqual({ text: ONLY_TEXT_REPLY });
   });
 
   it('asks for text when someone sends only a photo or sticker', async () => {
@@ -208,13 +219,72 @@ describe('Messenger webhook: replies', () => {
   });
 });
 
+describe('Messenger: says it is an AI in a new chat', () => {
+  it('starts the first reply with the English AI intro for an English message', async () => {
+    const { handle, messages, settle } = setup();
+    await handle(webhook([text('How much is a website?')]));
+    await settle();
+    expect(messages()[0]).toEqual({ text: AI_INTRO_EN });
+    expect(messages()[1]).toMatchObject({ text: 'Our websites start at ₱10,000.' });
+  });
+
+  it('uses the Taglish intro when the first message has Tagalog in it', async () => {
+    const { handle, messages, settle } = setup();
+    await handle(webhook([text('Magkano po ang website?')]));
+    await settle();
+    expect(messages()[0]).toEqual({ text: AI_INTRO_TL });
+  });
+
+  it('only introduces itself once per chat', async () => {
+    const { handle, messages, settle } = setup();
+    await handle(webhook([text('How much is a website?')]));
+    await settle();
+    const before = messages().length;
+    await handle(webhook([text('And a payroll system?')]));
+    await settle();
+    expect(messages().slice(before).map((m) => m.text)).not.toContain(AI_INTRO_EN);
+  });
+
+  it('introduces itself before the hand-over when the first message asks for a person', async () => {
+    const { handle, messages, settle } = setup();
+    await handle(webhook([text('Talk to a person')]));
+    await settle();
+    expect(messages()[0]).toEqual({ text: AI_INTRO_EN });
+    expect((messages()[1]!.attachment as { payload: { text: string } }).payload.text).toBe(MESSENGER_HANDOFF_REPLY);
+  });
+
+  it('adds no intro on the website, which has its own opening message', async () => {
+    const conversation = createConversation({
+      store: new MemoryStore(),
+      agent: { respond: vi.fn(async () => aiResult()) },
+      notifier: { send: vi.fn(async () => undefined) },
+      log: { error: vi.fn(), warn: vi.fn() },
+      config: { allowedOrigins: [], ipHashSalt: 'salt' },
+    });
+    const result = await conversation.reply({ sessionId: sessionIdForSender('web', 'salt'), message: 'hi', source: 'website', rateKey: '1.2.3.4' });
+    expect(result.status === 200 && 'body' in result && result.body.intro).toBeFalsy();
+  });
+
+  it.each([
+    ['Magkano website?', true],
+    ['May payroll ba kayo?', true],
+    ['ano po email niyo?', true],
+    ['How much is an inventory system?', false],
+    ['Can you give me a discount?', false],
+    ['Talk to a person', false],
+  ])('detects Tagalog in "%s": %s', (message, tagalog) => {
+    expect(aiIntroFor(message)).toBe(tagalog ? AI_INTRO_TL : AI_INTRO_EN);
+  });
+});
+
 describe('Messenger: talking to a person', () => {
   it('hands over to the team in Messenger, alerts them, and offers a call button', async () => {
     const { handle, messages, alerts, settle } = setup();
     await handle(webhook([text('Talk to a person')]));
     await settle();
     const m = messages();
-    const template = m[0]!.attachment as { payload: { text: string; buttons: { type: string; payload: string }[] } };
+    expect(m[0]).toEqual({ text: AI_INTRO_EN });
+    const template = m[1]!.attachment as { payload: { text: string; buttons: { type: string; payload: string }[] } };
     expect(template.payload.text).toBe(MESSENGER_HANDOFF_REPLY);
     expect(template.payload.buttons).toEqual([{ type: 'phone_number', title: 'Call 0906 571 3298', payload: '+639065713298' }]);
     // No phone number needed: the team can reply in the Page inbox.
@@ -277,7 +347,7 @@ describe('Messenger: talking to a person', () => {
     const { handle, messages, agent, settle } = setup();
     await handle(webhook([text('  BOT ON  ')]));
     await settle();
-    expect(messages()).toEqual([expect.objectContaining({ text: BOT_ON_REPLY })]);
+    expect(messages()).toEqual([{ text: AI_INTRO_EN }, expect.objectContaining({ text: BOT_ON_REPLY })]);
     expect(agent.respond).not.toHaveBeenCalled();
   });
 

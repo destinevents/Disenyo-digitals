@@ -56,6 +56,8 @@ export interface InquiryResponse {
   consentNotice?: string;
   /** A "type of business" dropdown under the reply. The page adds "Others" (type it in). */
   businessPicker?: { prompt: string; options: string[] };
+  /** Messenger only: a first bubble in a new chat saying this is Disenyo's AI assistant. */
+  intro?: string;
 }
 
 export const BUSINESS_PICKER_PROMPT = 'What type of business is this for?';
@@ -104,6 +106,21 @@ export const MESSENGER_HANDOFF_REPLY =
 const BOT_ON = /^\s*bot\s+on\s*[.!]*\s*$/i;
 
 export const BOT_ON_REPLY = "Hi, I'm back! 😊 Ask me anything about Disenyo's services.";
+
+/**
+ * Messenger has no opening message like the website, so the first reply in a new chat starts with
+ * this line: people should know they are talking to an AI.
+ */
+export const AI_INTRO_EN = "Hi there! I'm Disenyo's AI assistant 😊";
+export const AI_INTRO_TL = 'Hi hi! Ako ang AI assistant ng Disenyo 😊';
+
+// Common Tagalog words, to answer a Tagalog or Taglish first message with the Taglish intro.
+const TAGALOG =
+  /\b(po|opo|ba|ano|anong|magkano|kayo|kami|tayo|ako|ko|mo|niyo|ninyo|nyo|pwede|puwede|paano|pano|saan|kailan|meron|mayroon|wala|naman|lang|sana|salamat|ng|mga|sa|ang|yung|ito|gusto|kailangan|hindi|oo|sige|kumusta|kamusta)\b/i;
+
+export function aiIntroFor(message: string): string {
+  return TAGALOG.test(message) ? AI_INTRO_TL : AI_INTRO_EN;
+}
 
 /** Which chat the message came from. Messenger can reach the person in the same chat. */
 export type Channel = 'web' | 'messenger';
@@ -168,18 +185,26 @@ export function createConversation(deps: HandlerDeps): Conversation {
   }
 
   async function reply(input: ConversationInput): Promise<ConversationResult> {
+    let session: LeadSession;
+    try {
+      session = (await store.getSession(input.sessionId)) ?? newSession(input.sessionId);
+    } catch (error) {
+      log.error('[inquiry] failed to load session', input.sessionId, error);
+      return { status: 503, body: { error: 'unavailable', message: `Please message us at ${CONTACT_EMAIL}` } };
+    }
+    const result = await respond(input, session);
+    // Messenger: the first reply in a new chat says this is Disenyo's AI assistant.
+    if (input.channel === 'messenger' && session.messages.length === 0 && result.status === 200 && 'body' in result) {
+      result.body.intro = aiIntroFor(input.message);
+    }
+    return result;
+  }
+
+  async function respond(input: ConversationInput, session: LeadSession): Promise<ConversationResult> {
     const { sessionId, message, source } = input;
     const channel = input.channel ?? 'web';
     const fallback = { error: 'unavailable', message: `Please message us at ${CONTACT_EMAIL}` };
     const ipHash = hashIp(input.rateKey, config.ipHashSalt);
-
-    let session: LeadSession;
-    try {
-      session = (await store.getSession(sessionId)) ?? newSession(sessionId);
-    } catch (error) {
-      log.error('[inquiry] failed to load session', sessionId, error);
-      return { status: 503, body: fallback };
-    }
 
     const at = now().toISOString();
     const userMessage: ChatMessage = { role: 'user', content: message, at };

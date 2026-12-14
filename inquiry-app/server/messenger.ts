@@ -135,6 +135,7 @@ function quickReplies(options: { title: string; payload: string }[]): Record<str
 /** Turns a chat reply into the Messenger messages to send, in order. Quick replies go on the last one. */
 export function toMessengerMessages(body: InquiryResponse): MessengerMessage[] {
   const messages: MessengerMessage[] = [];
+  if (body.intro) messages.push({ text: body.intro });
   if (body.reply) messages.push(...bubble(body.reply, body.links ?? [], 'More options:'));
   if (body.followUp) messages.push(...bubble(body.followUp.reply, body.followUp.links, 'More options:'));
   if (body.consentNotice) messages.push({ text: CONSENT_NOTICE });
