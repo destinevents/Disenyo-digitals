@@ -101,11 +101,13 @@ describe('brochure, demo, booking and "talk to a person" requests', () => {
     expect(mergeQuickReplies(['Ilang branches kayo?', 'Share business name'])).toEqual([
       'Ilang branches kayo?',
       'Watch demo',
+      'Get a quote',
       'Book a call',
       'Talk to a person',
     ]);
     expect(mergeQuickReplies(['Share business name'])).toEqual([
       'Watch demo',
+      'Get a quote',
       'Book a call',
       'Talk to a person',
       'Specific business demo',

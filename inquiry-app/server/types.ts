@@ -67,6 +67,8 @@ export interface ChatMessage {
   handoff?: boolean;
   /** Messenger only: "bot on" was typed here, which ends an earlier hand-over. */
   resume?: boolean;
+  /** The questionnaire question this message asked, so the next message is read as its answer. */
+  form?: import('./questionnaire.js').FormState;
 }
 
 /** What the server knows about one chat session (one inquiry_leads row). */
@@ -145,6 +147,8 @@ export interface Alert {
   fields: LeadFields;
   handoffReason: string | null;
   source: Source;
+  /** Questionnaire answers, in order, when the alert is for a finished questionnaire. */
+  questionnaire?: { title: string; answers: { question: string; answer: string }[] };
 }
 
 export interface Notifier {

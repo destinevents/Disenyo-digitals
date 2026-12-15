@@ -26,8 +26,9 @@ export function formatAlert(alert: Alert): string {
       .join('\n');
   }
 
-  const heading =
-    alert.kind === 'contact_update'
+  const heading = alert.questionnaire
+    ? `Questionnaire answers: ${alert.questionnaire.title}`
+    : alert.kind === 'contact_update'
       ? 'Contact details for the earlier alert'
       : alert.stage === 'handoff'
       ? `Prospect wants a person${alert.handoffReason ? ` (${alert.handoffReason})` : ''}`
@@ -42,8 +43,11 @@ export function formatAlert(alert: Alert): string {
     who,
     contact ?? 'No contact details yet: reply in the chat log or wait for the prospect',
     plan,
-    f.requirements ? `Needs: ${f.requirements}` : null,
-    alert.summary ? `Summary: ${alert.summary}` : null,
+    f.requirements && !alert.questionnaire ? `Needs: ${f.requirements}` : null,
+    alert.questionnaire
+      ? ['', ...alert.questionnaire.answers.map((a) => `${a.question}: ${a.answer.replace(/[\r\n]+/g, ' ')}`), ''].join('\n')
+      : null,
+    alert.summary && !alert.questionnaire ? `Summary: ${alert.summary}` : null,
     `Source: ${alert.source}`,
   ]
     .filter(Boolean)

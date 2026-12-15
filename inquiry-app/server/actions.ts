@@ -3,6 +3,7 @@
 // itself doesn't send anything to the team: Calendly collects the visitor's name and email and
 // emails the team for every booking, and "Talk to a person" shows the team's phone, Viber,
 // WhatsApp and Messenger.
+import { CHIP_GET_QUOTE, startTrigger } from './questionnaire.js';
 
 /** A link the chat page shows as a button. Web links open in a new tab; tel/viber links dial. */
 export interface ChatLink {
@@ -94,6 +95,7 @@ const MARKETING = [
   /\bsocial media (marketing|management|manager|ads?|content)\b/i,
   /\bsocmed\b/i,
   /\bdigital marketing\b/i,
+  /\b(marketing|informational|info) (website|site)s?\b/i,
 ];
 const BROCHURE_RE = [/\bbrochure\b/i, /\bcompany profile\b/i, /\bmagazine\b/i, /\bcatalog(ue)?\b/i, /\bflip ?book\b/i];
 const SPECIFIC = /\b(clinic|staycation|cleaning|resort|inventory|caf[eé]|restaurant|payroll)\b/i;
@@ -231,18 +233,19 @@ export function linksForFlags(flags: { wantsDemo: boolean; requestedHuman: boole
 const CONTACT_CHIP = /\b(business name|name|contact|number|mobile|phone|email|e-mail|details)\b/i;
 
 // Order used to fill the buttons after an AI reply: booking and a person stay one tap away.
-const FILL_ORDER = [CHIP_WATCH_DEMO, CHIP_BOOK_CALL, CHIP_TALK_TO_PERSON, CHIP_BROWSE_DEMOS];
+const FILL_ORDER = [CHIP_WATCH_DEMO, CHIP_GET_QUOTE, CHIP_BOOK_CALL, CHIP_TALK_TO_PERSON, CHIP_BROWSE_DEMOS];
 
 /**
- * Up to 4 buttons: one suggestion from the model (never one that asks for contact details),
- * then the action buttons, so "Watch demo", "Book a call" and "Talk to a person" are always there.
+ * Up to 5 buttons: one suggestion from the model (never one that asks for contact details),
+ * then the action buttons, so "Watch demo", "Get a quote", "Book a call" and "Talk to a person"
+ * are always there.
  */
 export function mergeQuickReplies(modelReplies: string[]): string[] {
   const out: string[] = [];
-  const suggestion = modelReplies.find((q) => !CONTACT_CHIP.test(q) && !matchQuickIntent(q));
+  const suggestion = modelReplies.find((q) => !CONTACT_CHIP.test(q) && !matchQuickIntent(q) && !startTrigger(q));
   if (suggestion) out.push(suggestion);
   for (const chip of FILL_ORDER) {
-    if (out.length >= 4) break;
+    if (out.length >= 5) break;
     if (!out.includes(chip)) out.push(chip);
   }
   return out;

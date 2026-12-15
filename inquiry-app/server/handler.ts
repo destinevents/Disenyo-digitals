@@ -1,12 +1,13 @@
 // POST /api/inquiry (06_API_SPEC.md). Built from injected parts so it can be tested
 // without OpenAI, Supabase or Telegram.
 import { createHash } from 'node:crypto';
-import { BUSINESS_TYPES, linksForFlags, matchQuickIntent, mergeQuickReplies, PHONE_LINK, quickAnswer, type ChatLink } from './actions.js';
+import { BOOK_CALL_LINK, BUSINESS_TYPES, CHIP_BOOK_CALL, CHIP_TALK_TO_PERSON, CHIP_WATCH_DEMO, linksForFlags, matchQuickIntent, mergeQuickReplies, PHONE_LINK, quickAnswer, type ChatLink } from './actions.js';
 import { AgentUnavailableError } from './agent.js';
 import { decideStage, hasContact, isDeletionRequest, mergeFields, needsAlert } from './readiness.js';
 import type { Agent, AlertKind, ChatMessage, LeadSession, LeadStore, LeadUpdate, Notifier, Source, Stage } from './types.js';
 import { emptyFields } from './types.js';
 import { isOriginAllowed, parseInquiryRequest } from './validate.js';
+import * as questionnaire from './questionnaire.js';
 
 export const SESSION_MESSAGE_LIMIT = 20;
 export const IP_HOURLY_LIMIT = 30;
@@ -283,6 +284,16 @@ export function createConversation(deps: HandlerDeps): Conversation {
     // web chat: Calendly collects the visitor's details and emails the team for each booking.
     const intent = matchQuickIntent(message);
 
+    // The project questionnaire: the last bot message asked a question, or this message asks for a quote.
+    const form = questionnaire.activeForm(session.messages);
+    const formStart = form ? null : questionnaire.startTrigger(message);
+    if (form || formStart) {
+      const usd = questionnaire.prefersUsd([...session.messages.filter((m) => m.role === 'user').map((m) => m.content), message]);
+      const escape = intent === 'person' || intent === 'book_call' || intent === 'demo' || intent === 'browse_demos' || intent === 'brochure';
+      const step = form ? questionnaire.answer(form, message, escape) : questionnaire.start(formStart!, usd);
+      if (step.kind !== 'exit') return questionnaireStep(step, { input, session, base, userMessage, at, channel });
+    }
+
     // Messenger: the team can answer in this same chat, so hand over instead of listing contacts.
     if (intent === 'person' && channel === 'messenger') {
       const { stage, score } = decideStage(session.stage, session.fields, {
@@ -377,6 +388,92 @@ export function createConversation(deps: HandlerDeps): Conversation {
     if (fields.service_type && !fields.industry && !result.requestedHuman) response.businessPicker = { prompt: BUSINESS_PICKER_PROMPT, options: [...BUSINESS_TYPES] };
     if (showConsent) response.consentNotice = CONSENT_NOTICE;
     return { status: 200, body: response };
+  }
+
+  interface StepContext {
+    input: ConversationInput;
+    session: LeadSession;
+    base: { sessionId: string; source: Source; ipHash: string; consentAt: string | null; alertedAt: string | null };
+    userMessage: ChatMessage;
+    at: string;
+    channel: Channel;
+  }
+
+  async function questionnaireStep(
+    step: Exclude<questionnaire.StepResult, { kind: 'exit' }>,
+    ctx: StepContext,
+  ): Promise<ConversationResult> {
+    const { session, base, userMessage, at, channel } = ctx;
+    const history = [...session.messages, userMessage];
+
+    if (step.kind === 'partner') {
+      const answer = quickAnswer('marketing');
+      const assistant: ChatMessage = { role: 'assistant', content: answer.reply, at, links: answer.links };
+      await save({ ...base, stage: session.stage, score: session.score, summary: session.summary, fields: session.fields, messages: [...history, assistant] });
+      return { status: 200, body: { reply: answer.reply, quickReplies: answer.quickReplies, stage: session.stage, links: answer.links } };
+    }
+
+    if (step.kind === 'ask') {
+      const consentAlreadyShown = session.messages.some((m) => m.consentNotice);
+      const showConsent = step.consent && !consentAlreadyShown;
+      const assistant: ChatMessage = { role: 'assistant', content: step.reply, at, form: step.state };
+      if (showConsent) assistant.consentNotice = true;
+      const stage: Stage = session.stage === 'browsing' ? 'qualifying' : session.stage;
+      await save({ ...base, stage, score: session.score ?? 2, summary: session.summary, fields: session.fields, messages: [...history, assistant] });
+      const body: InquiryResponse = { reply: step.reply, quickReplies: step.quickReplies, stage };
+      if (showConsent) body.consentNotice = CONSENT_NOTICE;
+      return { status: 200, body };
+    }
+
+    // Finished: save the answers on the lead and email them to the team.
+    const formFields = questionnaire.fieldsFromAnswers(step.form, step.answers);
+    const fields = mergeFields(session.fields, { ...emptyFields(), ...formFields });
+    const lines = questionnaire.answerLines(step.form, step.answers);
+    const title = questionnaire.FORMS[step.form].title;
+    const summary = `Questionnaire (${title}): ${lines.map((l) => `${l.question}: ${l.answer}`).join(' | ')}`.slice(0, 2000);
+    const { stage, score } = decideStage(session.stage, fields, {
+      stage: 'qualifying',
+      score: 4,
+      requestedHuman: false,
+      requestedCall: true,
+      handoffReason: null,
+    });
+    const consentAt = base.consentAt ?? (hasContact(fields) ? at : null);
+    const update: LeadUpdate = { ...base, stage, score, summary, fields, consentAt, messages: history };
+    await save(update);
+
+    let delivered = false;
+    if (config.alertsReachTeam !== false) {
+      try {
+        await notifier.send({
+          kind: 'lead',
+          stage,
+          score,
+          summary,
+          fields,
+          handoffReason: null,
+          source: update.source,
+          questionnaire: { title, answers: lines },
+        });
+        delivered = true;
+      } catch (error) {
+        log.error('[inquiry] questionnaire alert failed', base.sessionId, error);
+      }
+    }
+
+    const firstName = fields.name?.split(/\s+/)[0];
+    const thanks = firstName ? `Thank you, ${firstName}!` : 'Thank you!';
+    const reply = delivered
+      ? channel === 'messenger'
+        ? `${thanks} I've sent your answers to the Disenyo team. They'll get back to you here or through the contact you gave. Want to talk sooner? Book a free 30-minute call:`
+        : `${thanks} I've sent your answers to the Disenyo team, and they'll get back to you soon. Want to talk sooner? Book a free 30-minute call:`
+      : `${thanks} Please book a free 30-minute call so our team can go over your project with you, or email us at ${CONTACT_EMAIL}:`;
+    const links = [BOOK_CALL_LINK];
+    const assistant: ChatMessage = { role: 'assistant', content: reply, at, links };
+    const finalUpdate: LeadUpdate = { ...update, messages: [...history, assistant] };
+    if (delivered) finalUpdate.alertedAt = base.alertedAt ?? at;
+    await save(finalUpdate);
+    return { status: 200, body: { reply, quickReplies: [CHIP_BOOK_CALL, CHIP_WATCH_DEMO, CHIP_TALK_TO_PERSON], stage, links } };
   }
 
   return { reply };

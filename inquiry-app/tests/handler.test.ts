@@ -73,7 +73,7 @@ describe('POST /api/inquiry: validation', () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({
       reply: 'Our websites start at ₱10,000.',
-      quickReplies: ['Watch demo', 'Book a call', 'Talk to a person', 'Specific business demo'],
+      quickReplies: ['Watch demo', 'Get a quote', 'Book a call', 'Talk to a person', 'Specific business demo'],
       stage: 'qualifying',
     });
     expect(res.headers.get('access-control-allow-origin')).toBe(ORIGIN);
@@ -266,7 +266,7 @@ describe('POST /api/inquiry: saving and alerts', () => {
   it('never offers buttons that ask for contact details', async () => {
     const { handle } = setup([result({ quickReplies: ['Share business name', 'Give my number'] })]);
     const body = await (await handle(post(msg('I need an inventory system')))).json();
-    expect(body.quickReplies).toEqual(['Watch demo', 'Book a call', 'Talk to a person', 'Specific business demo']);
+    expect(body.quickReplies).toEqual(['Watch demo', 'Get a quote', 'Book a call', 'Talk to a person', 'Specific business demo']);
   });
 
   it('sends no contact follow-up when the first alert already had contact details', async () => {

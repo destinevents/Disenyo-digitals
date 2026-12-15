@@ -84,8 +84,8 @@ Clear financial insights and automated reports to help you manage cash flow and 
 - Accounts payable / receivable
 - Export to Excel / PDF
 
-### Landing pages and SEO — through our marketing partner
-For landing pages and SEO, we point people to our digital and social media marketing partner, As You Are Baguio: https://asyouarebaguio.com/ (the chat shows it as a button).
+### Landing pages, SEO and marketing websites — through our marketing partner
+For landing pages, SEO and marketing or informational websites, we point people to our digital and social media marketing partner, As You Are Baguio: https://asyouarebaguio.com/ (the chat shows it as a button).
 
 ### 06 Websites & Landing Pages — from ₱10,000
 Professional websites and landing pages that build credibility, generate leads and convert visitors into paying customers.
