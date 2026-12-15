@@ -12,7 +12,10 @@ export interface ChatLink {
 
 export const CALENDLY_URL = 'https://calendly.com/disenyodigitalsdemo';
 
-export const BROCHURE: ChatLink = { label: 'Open the service brochure', url: 'https://heyzine.com/flip-book/a6a6b9c519.html#page/4' };
+export const BROCHURE: ChatLink = { label: 'Open the service brochure', url: 'https://heyzine.com/flip-book/251bac506f.html' };
+
+/** Landing pages and SEO go to Disenyo's digital and social media marketing partner. */
+export const MARKETING_PARTNER: ChatLink = { label: 'As You Are Baguio', url: 'https://asyouarebaguio.com/' };
 
 export const DEMOS = {
   all: { label: 'All Services demo', url: 'https://drive.google.com/file/d/1U1AZf_98SaXkd-j5AnXHUfgH4zoxKnVZ/view?usp=sharing' },
@@ -63,7 +66,7 @@ export const BUSINESS_TYPES = [
   'School / Training',
 ] as const;
 
-export type QuickIntent = 'brochure' | 'browse_demos' | 'demo' | 'book_call' | 'person' | 'business';
+export type QuickIntent = 'brochure' | 'marketing' | 'browse_demos' | 'demo' | 'book_call' | 'person' | 'business';
 
 /** One chat bubble: text, then its link buttons. */
 export interface AnswerPart {
@@ -83,6 +86,15 @@ export interface QuickAnswer extends AnswerPart {
 }
 
 const BUSINESS = /^\s*my business:\s*(.+)$/i;
+// Landing pages, SEO and social media / digital marketing: handled by the marketing partner.
+const MARKETING = [
+  /\blanding ?pages?\b/i,
+  /\bseo\b/i,
+  /\bsearch engine/i,
+  /\bsocial media (marketing|management|manager|ads?|content)\b/i,
+  /\bsocmed\b/i,
+  /\bdigital marketing\b/i,
+];
 const BROCHURE_RE = [/\bbrochure\b/i, /\bcompany profile\b/i, /\bmagazine\b/i, /\bcatalog(ue)?\b/i, /\bflip ?book\b/i];
 const SPECIFIC = /\b(clinic|staycation|cleaning|resort|inventory|caf[eé]|restaurant|payroll)\b/i;
 const BROWSE = [
@@ -110,6 +122,7 @@ const BOOK = [/\bbook (a |an )?(free )?(call|meeting|consultation|appointment|de
 export function matchQuickIntent(message: string): QuickIntent | null {
   const text = message.trim();
   if (BUSINESS.test(text)) return 'business';
+  if (MARKETING.some((p) => p.test(text))) return 'marketing';
   if (BROCHURE_RE.some((p) => p.test(text))) return 'brochure';
   if (BROWSE.some((p) => p.test(text))) return 'browse_demos';
   if (PERSON.some((p) => p.test(text))) return 'person';
@@ -136,6 +149,14 @@ const BOOK_FOLLOW_UP: AnswerPart = {
 
 export function quickAnswer(intent: QuickIntent, message = ''): QuickAnswer {
   switch (intent) {
+    case 'marketing':
+      return {
+        reply: 'For landing pages and SEO, you can visit our digital and social media marketing partner here:',
+        links: [MARKETING_PARTNER],
+        quickReplies: [CHIP_WATCH_DEMO, CHIP_BOOK_CALL, CHIP_TALK_TO_PERSON],
+        requestedHuman: false,
+        requestedCall: false,
+      };
     case 'brochure':
       return {
         reply: 'Here is our service brochure. Flip through it to see all our services and starting rates:',

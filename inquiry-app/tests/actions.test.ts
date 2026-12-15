@@ -40,7 +40,7 @@ describe('brochure, demo, booking and "talk to a person" requests', () => {
   });
 
   it('uses the brochure, the demo videos, the Calendly page and the team contacts', () => {
-    expect(BROCHURE.url).toBe('https://heyzine.com/flip-book/a6a6b9c519.html#page/4');
+    expect(BROCHURE.url).toBe('https://heyzine.com/flip-book/251bac506f.html');
     expect(DEMOS.all.url).toBe('https://drive.google.com/file/d/1U1AZf_98SaXkd-j5AnXHUfgH4zoxKnVZ/view?usp=sharing');
     expect(DEMOS.inventory.url).toBe('https://disenyodigitals.com/demos/cafe-inventory-demo.mp4');
     expect(DEMOS.cafe.url).toBe('https://disenyodigitals.com/demos/cafe-inventory-demo.mp4');
@@ -111,4 +111,30 @@ describe('brochure, demo, booking and "talk to a person" requests', () => {
       'Specific business demo',
     ]);
   });
+});
+
+describe('landing pages and SEO go to the marketing partner', () => {
+  it.each([
+    'do you create landing pages?',
+    'Magkano landing page?',
+    'Can you do SEO for my shop?',
+    'search engine optimization',
+    'do you offer social media management?',
+    'digital marketing services',
+  ])('"%s" → marketing partner', async (text) => {
+    const { matchQuickIntent, quickAnswer, MARKETING_PARTNER } = await import('../server/actions.js');
+    expect(matchQuickIntent(text)).toBe('marketing');
+    const answer = quickAnswer('marketing');
+    expect(answer.links).toEqual([MARKETING_PARTNER]);
+    expect(MARKETING_PARTNER.url).toBe('https://asyouarebaguio.com/');
+    expect(answer.reply).toContain('digital and social media marketing partner');
+  });
+
+  it.each(['How much is a website?', 'Do you build business websites?', 'Magkano inventory system?'])(
+    'leaves "%s" alone',
+    async (text) => {
+      const { matchQuickIntent } = await import('../server/actions.js');
+      expect(matchQuickIntent(text)).not.toBe('marketing');
+    },
+  );
 });

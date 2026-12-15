@@ -25,7 +25,7 @@ export const CALENDLY_URL = 'https://calendly.com/disenyodigitalsdemo';
 
 // Links are only ever shown for these sites (brochure, demo videos, booking, WhatsApp, Messenger),
 // whatever the server sends. Phone and Viber links are allowed for "Talk to a person".
-const LINK_HOSTS = ['drive.google.com', 'calendly.com', 'disenyodigitals.com', 'www.disenyodigitals.com', 'heyzine.com', 'wa.me', 'm.me'];
+const LINK_HOSTS = ['drive.google.com', 'calendly.com', 'disenyodigitals.com', 'www.disenyodigitals.com', 'heyzine.com', 'wa.me', 'm.me', 'asyouarebaguio.com', 'www.asyouarebaguio.com'];
 
 /** True for links that dial (phone, Viber) rather than open a web page. */
 export function isDialLink(url: string): boolean {

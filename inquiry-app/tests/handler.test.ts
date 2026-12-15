@@ -202,7 +202,7 @@ describe('POST /api/inquiry: saving and alerts', () => {
   it('answers "Browse service brochure" with the Heyzine brochure, then booking', async () => {
     const { handle, agent } = setup();
     const body = await (await handle(post(msg('Browse service brochure')))).json();
-    expect(body.links).toEqual([{ label: 'Open the service brochure', url: 'https://heyzine.com/flip-book/a6a6b9c519.html#page/4' }]);
+    expect(body.links).toEqual([{ label: 'Open the service brochure', url: 'https://heyzine.com/flip-book/251bac506f.html' }]);
     expect(body.followUp.links[0].url).toBe('https://calendly.com/disenyodigitalsdemo');
     expect(agent.respond).not.toHaveBeenCalled();
   });
