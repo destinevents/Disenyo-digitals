@@ -25,6 +25,7 @@ import { handlerFromEnv } from '../server/fromEnv.js';
 import type { Notifier } from '../server/types.js';
 import { MAX_MESSAGES_PER_REPLY, SEND_TIMEOUT_MS } from '../server/messenger.js';
 import { STORE_TIMEOUT_MS, SupabaseStore } from '../server/stores/supabaseStore.js';
+import { SHEETS_TIMEOUT_MS } from '../server/sheets.js';
 import { emptyFields, type Alert } from '../server/types.js';
 import { isOriginAllowed, parseAllowedOrigins } from '../server/validate.js';
 import { errorMessage } from '../src/api.js';
@@ -307,8 +308,9 @@ describe('function time budget', () => {
     };
     const limitMs = vercel.functions['api/inquiry.ts']!.maxDuration * 1000;
 
-    // Load session + rate limit, OpenAI, save, one alert, save alerted_at (server/handler.ts).
-    const worstCaseMs = STORE_TIMEOUT_MS * 2 + AI_DEADLINE_MS + STORE_TIMEOUT_MS + ALERT_TIMEOUT_MS + STORE_TIMEOUT_MS;
+    // Load session + rate limit, OpenAI, save, one Google Sheets sync, one alert, save alerted_at
+    // (server/handler.ts; the sheet skips the second save because nothing it shows changed).
+    const worstCaseMs = STORE_TIMEOUT_MS * 2 + AI_DEADLINE_MS + STORE_TIMEOUT_MS + SHEETS_TIMEOUT_MS + ALERT_TIMEOUT_MS + STORE_TIMEOUT_MS;
     expect(worstCaseMs + 5_000).toBeLessThanOrEqual(limitMs); // 5 s for cold start and JSON work
 
     // The deadline leaves room for one full retry.
@@ -322,7 +324,7 @@ describe('function time budget', () => {
     const limitMs = vercel.functions['api/messenger.ts']!.maxDuration * 1000;
     // The same conversation as the website, then every Send API call timing out one after another
     // (the typing indicator runs in parallel, so it adds nothing).
-    const conversationMs = STORE_TIMEOUT_MS * 2 + AI_DEADLINE_MS + STORE_TIMEOUT_MS + ALERT_TIMEOUT_MS + STORE_TIMEOUT_MS;
+    const conversationMs = STORE_TIMEOUT_MS * 2 + AI_DEADLINE_MS + STORE_TIMEOUT_MS + SHEETS_TIMEOUT_MS + ALERT_TIMEOUT_MS + STORE_TIMEOUT_MS;
     const worstCaseMs = conversationMs + MAX_MESSAGES_PER_REPLY * SEND_TIMEOUT_MS;
     expect(worstCaseMs + 5_000).toBeLessThanOrEqual(limitMs);
   });

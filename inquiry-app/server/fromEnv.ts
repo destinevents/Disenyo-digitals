@@ -9,7 +9,8 @@ import { createMessengerHandler } from './messenger.js';
 import { ConsoleNotifier, MultiNotifier, parseEmailList, ResendEmailNotifier, TelegramNotifier } from './notifier.js';
 import { MemoryStore } from './stores/memoryStore.js';
 import { SupabaseStore } from './stores/supabaseStore.js';
-import type { LeadStore, Notifier } from './types.js';
+import { GoogleSheetsLeadSink, parsePrivateKey } from './sheets.js';
+import type { LeadSink, LeadStore, Notifier } from './types.js';
 import { parseAllowedOrigins } from './validate.js';
 
 /** Sender for alert emails. disenyodigitals.com is verified in the team's Resend account. */
@@ -44,6 +45,17 @@ export function depsFromEnv(env: NodeJS.ProcessEnv = process.env): HandlerDeps {
     notifier = channels.length === 1 ? channels[0]! : new MultiNotifier(channels);
   }
 
+  // Optional: copy every lead into a Google Sheet shared with a service account.
+  let leadSink: LeadSink | undefined;
+  if (env.INQUIRY_SHEETS_ID && env.INQUIRY_GOOGLE_SA_EMAIL && env.INQUIRY_GOOGLE_SA_KEY) {
+    leadSink = new GoogleSheetsLeadSink({
+      spreadsheetId: env.INQUIRY_SHEETS_ID,
+      tab: env.INQUIRY_SHEETS_TAB,
+      serviceAccountEmail: env.INQUIRY_GOOGLE_SA_EMAIL,
+      privateKey: parsePrivateKey(env.INQUIRY_GOOGLE_SA_KEY),
+    });
+  }
+
   if (!env.OPENAI_API_KEY) {
     console.warn('[inquiry] OPENAI_API_KEY not set: every chat will get the "please message us" fallback.');
   }
@@ -55,6 +67,7 @@ export function depsFromEnv(env: NodeJS.ProcessEnv = process.env): HandlerDeps {
   return {
     store,
     notifier,
+    leadSink,
     agent: new OpenAIAgent(undefined, undefined, env.INQUIRY_OPENAI_MODEL || DEFAULT_MODEL),
     config: {
       allowedOrigins: parseAllowedOrigins(env.INQUIRY_ALLOWED_ORIGINS),

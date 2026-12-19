@@ -91,6 +91,23 @@ Alerts go to every channel that is set up: email, Telegram, or both. With neithe
 | `INQUIRY_MESSENGER_APP_SECRET` | Messenger: the Meta app's App Secret (App settings → Basic). Used to check every webhook call really comes from Meta. |
 | `INQUIRY_MESSENGER_VERIFY_TOKEN` | Messenger: any word you choose; type the same in the Meta webhook settings |
 | `INQUIRY_MESSENGER_GRAPH_VERSION` | Optional. Default `v23.0` |
+| `INQUIRY_SHEETS_ID` | Optional Google Sheets lead sync: the id in the sheet's URL (`docs.google.com/spreadsheets/d/<id>/edit`) |
+| `INQUIRY_SHEETS_TAB` | Optional. The tab to write to. Default `Leads` |
+| `INQUIRY_GOOGLE_SA_EMAIL` | The service account's email (`…@….iam.gserviceaccount.com`) |
+| `INQUIRY_GOOGLE_SA_KEY` | The service account's `private_key` from its JSON key file (newlines may be written as `\n`) |
+
+## Google Sheets lead sync
+
+Every saved lead is also written to a Google Sheet, one row per lead, updated in place: Lead ID, Updated (Manila time), Channel, Stage, Score, Name, Business, Phone, Email, Prefers, Location, Service, Needs, Budget, Timeline, Business type and Summary. Chats with nothing to show yet (no summary, no details) are skipped. Values are written as plain text (`RAW`), so nothing a prospect types runs as a formula. If the sheet is slow or down, the chat still answers and the error goes to the Vercel logs; the lead is written again the next time it changes.
+
+Set up (once):
+
+1. In Google Cloud Console, create a project (or use one), enable the **Google Sheets API**, and create a **service account**. Under the account's **Keys**, add a JSON key and download it.
+2. Create the Google Sheet with a tab named `Leads` (or set `INQUIRY_SHEETS_TAB`). Leave it empty: the header row is added with the first lead.
+3. **Share** the sheet with the service account's email as **Editor**.
+4. Add `INQUIRY_SHEETS_ID`, `INQUIRY_GOOGLE_SA_EMAIL` and `INQUIRY_GOOGLE_SA_KEY` (the JSON file's `client_email` and `private_key`) to the Vercel project, then redeploy.
+
+Don't delete or reorder column A (Lead ID): it's how a lead finds its row. Sorting whole rows is fine. The sheet holds contact details, so share it only with people who handle leads, and when someone asks to delete their data, delete their row here too.
 
 ## Facebook Messenger
 

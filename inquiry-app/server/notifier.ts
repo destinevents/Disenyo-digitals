@@ -20,7 +20,7 @@ export function formatAlert(alert: Alert): string {
       'Data deletion request (RA 10173)',
       line(f.name, f.business_name),
       line(f.phone, f.email),
-      'The prospect asked us to delete their data. Remove their row from inquiry_leads and confirm with them.',
+      'The prospect asked us to delete their data. Remove their row from inquiry_leads (and from the leads Google Sheet, if used) and confirm with them.',
     ]
       .filter(Boolean)
       .join('\n');

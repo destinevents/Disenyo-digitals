@@ -154,3 +154,8 @@ export interface Alert {
 export interface Notifier {
   send(alert: Alert): Promise<void>;
 }
+
+/** Somewhere else each saved lead is copied to, such as a Google Sheet (server/sheets.ts). */
+export interface LeadSink {
+  sync(lead: LeadUpdate): Promise<void>;
+}

@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { BOOK_CALL_LINK, BUSINESS_TYPES, CHIP_BOOK_CALL, CHIP_TALK_TO_PERSON, CHIP_WATCH_DEMO, linksForFlags, matchQuickIntent, mergeQuickReplies, PHONE_LINK, quickAnswer, type ChatLink } from './actions.js';
 import { AgentUnavailableError } from './agent.js';
 import { decideStage, hasContact, isDeletionRequest, mergeFields, needsAlert } from './readiness.js';
-import type { Agent, AlertKind, ChatMessage, LeadSession, LeadStore, LeadUpdate, Notifier, Source, Stage } from './types.js';
+import type { Agent, AlertKind, ChatMessage, LeadSession, LeadSink, LeadStore, LeadUpdate, Notifier, Source, Stage } from './types.js';
 import { emptyFields } from './types.js';
 import { isOriginAllowed, parseInquiryRequest } from './validate.js';
 import * as questionnaire from './questionnaire.js';
@@ -59,6 +59,8 @@ export interface HandlerDeps {
   store: LeadStore;
   agent: Agent;
   notifier: Notifier;
+  /** Optional copy of every saved lead, e.g. a Google Sheet. Its failures never block a reply. */
+  leadSink?: LeadSink;
   config: HandlerConfig;
   now?: () => Date;
   log?: Pick<Console, 'error' | 'warn'>;
@@ -177,11 +179,18 @@ export function createConversation(deps: HandlerDeps): Conversation {
     if (update.source === 'messenger') update = { ...update, messages: trimMessages(update.messages) };
     try {
       await store.saveSession(update);
-      return true;
     } catch (error) {
       log.error('[inquiry] failed to save lead', update.sessionId, error);
       return false;
     }
+    if (deps.leadSink) {
+      try {
+        await deps.leadSink.sync(update);
+      } catch (error) {
+        log.error('[inquiry] Google Sheets sync failed', update.sessionId, error);
+      }
+    }
+    return true;
   }
 
   /** Returns true only if the alert was delivered. */
