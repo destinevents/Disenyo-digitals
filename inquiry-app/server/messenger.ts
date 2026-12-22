@@ -16,6 +16,12 @@ export const DEFAULT_GRAPH_VERSION = 'v23.0';
 /** Limit for one Send API call. */
 export const SEND_TIMEOUT_MS = 3000;
 
+/** Limit for the one Facebook name lookup when a chat starts. */
+export const NAME_LOOKUP_TIMEOUT_MS = 2000;
+
+/** Longest name kept from Facebook. */
+export const NAME_MAX = 80;
+
 /** Most Messenger messages one reply can need (bubbles, button templates, the business question). */
 export const MAX_MESSAGES_PER_REPLY = 5;
 
@@ -182,6 +188,29 @@ export function createMessengerHandler(deps: MessengerDeps): (request: Request) 
     }
   }
 
+  /**
+   * The person's Facebook name (User Profile API, with the Page token), or null when Facebook
+   * won't share it, for example before Meta approves the app for the public.
+   */
+  async function lookupName(psid: string): Promise<string | null> {
+    const url = `https://graph.facebook.com/${version}/${encodeURIComponent(psid)}?fields=first_name%2Clast_name&access_token=${encodeURIComponent(config.pageAccessToken)}`;
+    try {
+      const response = await fetchImpl(url, { signal: AbortSignal.timeout(NAME_LOOKUP_TIMEOUT_MS) });
+      if (!response.ok) {
+        // Never log the URL: it contains the Page access token.
+        log.warn('[messenger] Facebook name lookup refused', response.status);
+        return null;
+      }
+      const body = (await response.json()) as { first_name?: unknown; last_name?: unknown };
+      const parts = [body.first_name, body.last_name].filter((p): p is string => typeof p === 'string' && p.trim() !== '');
+      const name = parts.map((p) => p.trim()).join(' ').slice(0, NAME_MAX).trim();
+      return name || null;
+    } catch (error) {
+      log.warn('[messenger] Facebook name lookup failed', error instanceof Error ? error.name : 'error');
+      return null;
+    }
+  }
+
   async function sendMessages(recipient: string, messages: MessengerMessage[]): Promise<void> {
     for (const message of messages) await send(recipient, { messaging_type: 'RESPONSE', message });
   }
@@ -200,6 +229,7 @@ export function createMessengerHandler(deps: MessengerDeps): (request: Request) 
         source: 'messenger',
         rateKey: `messenger:${psid}`,
         channel: 'messenger',
+        lookupName: () => lookupName(psid),
       });
       await typing;
       if ('paused' in result) {

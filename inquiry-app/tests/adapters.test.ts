@@ -23,7 +23,7 @@ import {
 } from '../server/notifier.js';
 import { handlerFromEnv } from '../server/fromEnv.js';
 import type { Notifier } from '../server/types.js';
-import { MAX_MESSAGES_PER_REPLY, SEND_TIMEOUT_MS } from '../server/messenger.js';
+import { MAX_MESSAGES_PER_REPLY, NAME_LOOKUP_TIMEOUT_MS, SEND_TIMEOUT_MS } from '../server/messenger.js';
 import { STORE_TIMEOUT_MS, SupabaseStore } from '../server/stores/supabaseStore.js';
 import { SHEETS_TIMEOUT_MS } from '../server/sheets.js';
 import { emptyFields, type Alert } from '../server/types.js';
@@ -325,7 +325,8 @@ describe('function time budget', () => {
     // The same conversation as the website, then every Send API call timing out one after another
     // (the typing indicator runs in parallel, so it adds nothing).
     const conversationMs = STORE_TIMEOUT_MS * 2 + AI_DEADLINE_MS + STORE_TIMEOUT_MS + SHEETS_TIMEOUT_MS + ALERT_TIMEOUT_MS + STORE_TIMEOUT_MS;
-    const worstCaseMs = conversationMs + MAX_MESSAGES_PER_REPLY * SEND_TIMEOUT_MS;
+    // Plus the one Facebook name lookup when a new chat starts.
+    const worstCaseMs = conversationMs + NAME_LOOKUP_TIMEOUT_MS + MAX_MESSAGES_PER_REPLY * SEND_TIMEOUT_MS;
     expect(worstCaseMs + 5_000).toBeLessThanOrEqual(limitMs);
   });
 });

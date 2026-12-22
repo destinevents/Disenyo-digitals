@@ -154,6 +154,8 @@ export interface ConversationInput {
   /** Rate-limit key, before hashing: the visitor's IP on the web, the sender id on Messenger. */
   rateKey: string;
   channel?: Channel;
+  /** Messenger: the person's Facebook name, looked up once when a new chat starts. */
+  lookupName?: () => Promise<string | null>;
 }
 
 export type ConversationResult =
@@ -221,6 +223,12 @@ export function createConversation(deps: HandlerDeps): Conversation {
     } catch (error) {
       log.error('[inquiry] failed to load session', input.sessionId, error);
       return { status: 503, body: { error: 'unavailable', message: `Please message us at ${CONTACT_EMAIL}` } };
+    }
+    // Messenger: a new chat starts with the person's Facebook name on the lead. A name they type
+    // later still wins (mergeFields), and a refused lookup just leaves the name empty.
+    if (input.lookupName && session.messages.length === 0 && !session.fields.name) {
+      const name = await input.lookupName().catch(() => null);
+      if (name) session = { ...session, fields: { ...session.fields, name } };
     }
     const result = await respond(input, session);
     // Messenger: the first reply in a new chat says this is Disenyo's AI assistant.

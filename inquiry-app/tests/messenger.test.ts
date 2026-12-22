@@ -16,6 +16,7 @@ import {
   createMessengerHandler,
   isSignatureValid,
   LIMIT_REPLY,
+  NAME_MAX,
   ONLY_TEXT_REPLY,
   sessionIdForSender,
   shortTitle,
@@ -46,7 +47,7 @@ function aiResult(overrides: Partial<AgentResult> = {}): AgentResult {
   };
 }
 
-function setup(opts: { agent?: Agent; now?: () => Date } = {}) {
+function setup(opts: { agent?: Agent; now?: () => Date; profile?: { status?: number; body?: unknown } } = {}) {
   const store = new MemoryStore();
   const alerts: Alert[] = [];
   const notifier: Notifier = { send: vi.fn(async (a: Alert) => void alerts.push(a)) };
@@ -61,7 +62,13 @@ function setup(opts: { agent?: Agent; now?: () => Date } = {}) {
   });
   const sent: { recipient: string; body: Record<string, unknown> }[] = [];
   const urls: string[] = [];
+  /** Profile (name) lookups, kept apart from the Send API calls. */
+  const profiles: string[] = [];
   const fetchImpl = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+    if (!init?.method || init.method === 'GET') {
+      profiles.push(String(url));
+      return new Response(JSON.stringify(opts.profile?.body ?? {}), { status: opts.profile?.status ?? 200 });
+    }
     urls.push(String(url));
     const body = JSON.parse(String(init?.body));
     sent.push({ recipient: body.recipient.id, body });
@@ -78,7 +85,7 @@ function setup(opts: { agent?: Agent; now?: () => Date } = {}) {
   const settle = () => Promise.all(pending.splice(0));
   /** Only the real messages, not the typing indicators. */
   const messages = () => sent.filter((s) => s.body.message).map((s) => s.body.message as Record<string, unknown>);
-  return { store, alerts, agent, handle, sent, urls, messages, settle };
+  return { store, alerts, agent, handle, sent, urls, profiles, messages, settle };
 }
 
 function webhook(events: unknown[], { secret = SECRET, sign = true } = {}) {
@@ -206,7 +213,9 @@ describe('Messenger webhook: replies', () => {
 
   it('saves Messenger chats as leads with source "messenger", one session per person', async () => {
     const { handle, store, settle } = setup();
+    // One reply finishes before the next message, as in a real chat.
     await handle(webhook([text('Magkano website?')]));
+    await settle();
     await handle(webhook([text('May payroll ba kayo?')]));
     await settle();
     const lead = store.leads.get(sessionIdForSender(PSID, 'salt'))!;
@@ -219,6 +228,54 @@ describe('Messenger webhook: replies', () => {
     await handle(webhook([text('Magkano website?')]));
     await settle();
     expect(messages()).toEqual([{ text: UNAVAILABLE_REPLY }]);
+  });
+});
+
+describe('Messenger: the customer\'s Facebook name', () => {
+  const lead = (store: MemoryStore) => store.leads.get(sessionIdForSender(PSID, 'salt'))!;
+
+  it('looks up the name once when a chat starts and saves it on the lead', async () => {
+    const { handle, store, profiles, settle } = setup({ profile: { body: { first_name: 'Maria', last_name: 'Santos', id: PSID } } });
+    await handle(webhook([text('How much is a website?')]));
+    await settle();
+    expect(profiles).toHaveLength(1);
+    expect(profiles[0]).toMatch(new RegExp(`^https://graph\\.facebook\\.com/v\\d+\\.\\d+/${PSID}\\?fields=first_name%2Clast_name&access_token=PAGE_TOKEN$`));
+    expect(lead(store).fields.name).toBe('Maria Santos');
+
+    await handle(webhook([text('And a payroll system?')]));
+    await settle();
+    expect(profiles).toHaveLength(1);
+    expect(lead(store).fields.name).toBe('Maria Santos');
+  });
+
+  it('shows the name in the team alert when the customer asks for a person', async () => {
+    const { handle, alerts, settle } = setup({ profile: { body: { first_name: 'Maria', last_name: 'Santos' } } });
+    await handle(webhook([text('Talk to a person')]));
+    await settle();
+    expect(alerts[0]!.fields.name).toBe('Maria Santos');
+  });
+
+  it('still answers when Facebook won\'t share the name', async () => {
+    const { handle, messages, store, settle } = setup({ profile: { status: 400, body: { error: { message: 'no permission' } } } });
+    await handle(webhook([text('How much is a website?')]));
+    await settle();
+    expect(messages().at(-1)).toMatchObject({ text: 'Our websites start at ₱10,000.' });
+    expect(lead(store).fields.name).toBeNull();
+  });
+
+  it('keeps a name the customer types over the Facebook name', async () => {
+    const agent: Agent = { respond: vi.fn(async () => aiResult({ fields: { ...emptyFields(), name: 'Ria' } })) };
+    const { handle, store, settle } = setup({ agent, profile: { body: { first_name: 'Maria', last_name: 'Santos' } } });
+    await handle(webhook([text("Hi, I'm Ria")]));
+    await settle();
+    expect(lead(store).fields.name).toBe('Ria');
+  });
+
+  it('uses only the first name when Facebook gives no last name, and trims long names', async () => {
+    const { handle, store, settle } = setup({ profile: { body: { first_name: `  ${'A'.repeat(120)}  ` } } });
+    await handle(webhook([text('hello')]));
+    await settle();
+    expect(lead(store).fields.name).toBe('A'.repeat(NAME_MAX));
   });
 });
 
@@ -368,8 +425,10 @@ describe('Messenger: talking to a person', () => {
 
   it('hands over to the team when the chat reaches the message limit', async () => {
     const { handle, messages, settle } = setup();
-    for (let i = 0; i < 21; i++) await handle(webhook([text(`question ${i}`)]));
-    await settle();
+    for (let i = 0; i < 21; i++) {
+      await handle(webhook([text(`question ${i}`)]));
+      await settle();
+    }
     expect(messages().at(-1)).toEqual({ text: LIMIT_REPLY });
   });
 });
@@ -381,6 +440,7 @@ describe('Messenger: limits for a chat that lasts forever', () => {
     for (let i = 0; i < SESSION_MESSAGE_LIMIT; i++) {
       clock = new Date(clock.getTime() + 1000);
       await handle(webhook([text(`question ${i}`)]));
+      await settle();
     }
     await handle(webhook([text('one more')]));
     await settle();
