@@ -255,11 +255,9 @@
     .pp-list li {
       font-size: .91rem;
       color: var(--warm);
-      padding: .6rem 0;
+      padding: .6rem 0 .6rem 1.6rem;
       border-bottom: 1px solid var(--rule);
-      display: flex;
-      align-items: flex-start;
-      gap: .8rem;
+      position: relative;
       line-height: 1.65;
     }
 
@@ -271,8 +269,9 @@
       content: '→';
       color: var(--gold);
       font-size: .78rem;
-      flex-shrink: 0;
-      margin-top: .18rem;
+      position: absolute;
+      left: 0;
+      top: .78rem;
     }
 
     /* highlight box */
@@ -458,7 +457,7 @@
     <h1>Privacy <em>Policy</em></h1>
     <p>We believe trust is built through transparency. This policy explains simply and plainly how Disenyo Digitals
       Collective OPC handles — and does not handle — your data.</p>
-    <p class="pp-meta">Last updated: June 2026 &nbsp;·&nbsp; Effective immediately &nbsp;·&nbsp; Applies to all Disenyo
+    <p class="pp-meta">Last updated: December 2026 &nbsp;·&nbsp; Effective immediately &nbsp;·&nbsp; Applies to all Disenyo
       Digitals tools &amp; platforms</p>
   </div>
 
@@ -470,14 +469,17 @@
       <div>
         <strong>Your data stays yours</strong>
         <span>We only count that an action was taken — never what's inside it. No content is stored, read, or
-          sold.</span>
+          sold. Chats with our AI assistant are kept only to follow up your inquiry, and never sold (<a
+            href="#ai-chat-assistant">section 03</a>).</span>
       </div>
     </div>
     <div class="trust-item">
       <span class="trust-icon">🚫</span>
       <div>
         <strong>No database of your outputs</strong>
-        <span>Our AI tools process your inputs in real time and return results. Nothing is saved on our end.</span>
+        <span>Our AI tools process your inputs in real time and return results. Nothing is saved on our end. The
+          one exception is our AI chat assistant, which keeps inquiries so our team can follow up (<a
+            href="#ai-chat-assistant">section 03</a>).</span>
       </div>
     </div>
     <div class="trust-item">
@@ -517,7 +519,9 @@
         <p>"Your data stays yours. We only know that a plan was made — never what's inside it."</p>
       </div>
 
-      <p>Our AI-powered tools are designed with a <strong>no-database architecture</strong>. This means:</p>
+      <p>Our AI-powered tools are designed with a <strong>no-database architecture</strong>. This section covers our AI
+        planning and content tools; our AI chat assistant works differently (<a href="#ai-chat-assistant">section
+          03</a>). For the tools, this means:</p>
       <ul class="pp-list">
         <li>Your inputs (business name, industry, goals, answers) are sent directly to the AI for processing and
           returned to you — they are <strong>not saved</strong> on our servers.</li>
@@ -537,8 +541,61 @@
     </div>
 
     <!-- 3 -->
-    <div class="pp-section">
+    <div class="pp-section" id="ai-chat-assistant">
       <p class="section-num">03</p>
+      <h2>Our AI Chat <em>Assistant</em></h2>
+      <div class="pp-divider"></div>
+      <p>The "Inquire with AI" chat on disenyodigitals.com and the Disenyo Digitals Facebook Page on Messenger are
+        answered by an <strong>AI assistant</strong>. It says it is an AI when a chat starts, and you can ask to talk to
+        a person at any time. Unlike the tools in section 02, the chat assistant <strong>keeps a record of each
+          inquiry</strong> so our team can follow up with you.</p>
+      <p><strong>What it keeps:</strong></p>
+      <ul class="pp-list">
+        <li>Your messages and the assistant's replies.</li>
+        <li>Details you choose to share, such as your name, business name, location, phone number, email address, the
+          service you need, your requirements, budget and timeline. The assistant never asks for IDs, health
+          information or payment details.</li>
+        <li><strong>On Messenger:</strong> your Facebook first and last name, which Facebook shares with our Page, and a
+          coded version of the ID Facebook gives our Page for your chat. We do not see your Facebook password, friends
+          or other profile information.</li>
+        <li><strong>On the website:</strong> a random chat ID kept in your browser for the open tab only (it is cleared
+          when you close the tab), and a one-way coded version of your IP address, used only to prevent abuse.</li>
+        <li>Where the chat started, for example our website, our brochure or a QR code.</li>
+      </ul>
+      <p><strong>How we use it:</strong> to answer your questions, to let our team follow up on your inquiry, to alert
+        our team when you ask for a person or are ready for a consultation, and to improve the assistant's answers. We do
+        not sell it, use it for advertising, or use it to train AI models.</p>
+      <p><strong>Who handles it:</strong> Disenyo's team, and the service providers that run the assistant for us:
+        OpenAI (writes the replies; we ask it not to store chats), Meta (delivers Messenger messages), Vercel (hosting),
+        Supabase (our database), Resend (email alerts to our team) and, when used, Telegram (alerts to our team) and
+        Google Sheets (our team's lead list). Each provider processes the data only to provide its service to us.</p>
+      <p><strong>How long we keep it:</strong> up to 12 months, unless you ask us to delete it sooner (<a
+          href="#data-deletion">section 04</a>).</p>
+    </div>
+
+    <!-- 4 -->
+    <div class="pp-section" id="data-deletion">
+      <p class="section-num">04</p>
+      <h2>Deleting Your <em>Chat Data</em></h2>
+      <div class="pp-divider"></div>
+      <p>You can ask us to delete your chat with the AI assistant, and the details in it, at any time:</p>
+      <ul class="pp-list">
+        <li><strong>In the chat:</strong> on the website or in Messenger, type <strong>delete my data</strong>. Our team
+          is notified and deletes your record.</li>
+        <li><strong>By email:</strong> write to <a href="mailto:jenncastro@destinevents.biz">jenncastro@destinevents.biz</a>
+          or <a href="mailto:info@destinevents.biz">info@destinevents.biz</a> with "Delete my data" and how you contacted
+          us (website chat or Messenger, and your Facebook name if it was Messenger).</li>
+      </ul>
+      <p>We delete your chat record from our database and from our team's lead list within 15 business days, and confirm
+        with you when it is done.</p>
+      <p>Messages you sent on Messenger also stay in your own Messenger app and in our Facebook Page inbox, like any
+        Facebook message. You can delete the conversation in your Messenger app, and we can delete it from our Page inbox
+        on request.</p>
+    </div>
+
+    <!-- 5 -->
+    <div class="pp-section">
+      <p class="section-num">05</p>
       <h2>Information We <em>May Collect</em></h2>
       <div class="pp-divider"></div>
       <p>When you interact with our website, contact us, or purchase access to our tools, we may collect the following:
@@ -555,9 +612,9 @@
       </ul>
     </div>
 
-    <!-- 4 -->
+    <!-- 6 -->
     <div class="pp-section">
-      <p class="section-num">04</p>
+      <p class="section-num">06</p>
       <h2>How We Use <em>Your Information</em></h2>
       <div class="pp-divider"></div>
       <p>Any personal information we collect is used only for the following purposes:</p>
@@ -571,9 +628,9 @@
       <p>We do not use your information for targeted advertising, third-party marketing, or automated profiling.</p>
     </div>
 
-    <!-- 5 -->
+    <!-- 7 -->
     <div class="pp-section">
-      <p class="section-num">05</p>
+      <p class="section-num">07</p>
       <h2>Third-Party <em>Services</em></h2>
       <div class="pp-divider"></div>
       <p>To deliver our services, we work with trusted third-party service providers across the following categories.
@@ -581,7 +638,8 @@
       <ul class="pp-list">
         <li><strong>AI Processing</strong> — Our AI tools route your inputs through a secure, server-side API layer.
           Inputs are processed in real time and returned to you. They are not used to train AI models and are not
-          retained beyond the active session.</li>
+          retained beyond the active session. The AI chat assistant is the exception: it keeps inquiries, as explained
+          in <a href="#ai-chat-assistant">section 03</a>.</li>
         <li><strong>Payment Processing</strong> — Payments are handled through a certified, PCI-compliant payment
           gateway. Card details and financial credentials never pass through our own servers.</li>
         <li><strong>Email Delivery</strong> — Automated delivery of access codes and reports is handled through a secure
@@ -591,9 +649,9 @@
       </ul>
     </div>
 
-    <!-- 6 -->
+    <!-- 8 -->
     <div class="pp-section">
-      <p class="section-num">06</p>
+      <p class="section-num">08</p>
       <h2>Cookies &amp; <em>Tracking</em></h2>
       <div class="pp-divider"></div>
       <p>Our website may use basic cookies for functionality (e.g. remembering your session state). We do not use
@@ -602,9 +660,9 @@
         tools.</p>
     </div>
 
-    <!-- 7 -->
+    <!-- 9 -->
     <div class="pp-section">
-      <p class="section-num">07</p>
+      <p class="section-num">09</p>
       <h2>Your Rights Under <em>RA 10173</em></h2>
       <div class="pp-divider"></div>
       <p>Under the Philippine Data Privacy Act of 2012 (Republic Act 10173), you have the right to:</p>
@@ -612,7 +670,8 @@
         <li><strong>Be informed</strong> — know what personal data we hold about you and why</li>
         <li><strong>Access</strong> — request a copy of any personal data we have collected from you</li>
         <li><strong>Correction</strong> — request correction of inaccurate personal data</li>
-        <li><strong>Erasure</strong> — request deletion of your personal data from our records</li>
+        <li><strong>Erasure</strong> — request deletion of your personal data from our records (for chats with our AI
+          assistant, see <a href="#data-deletion">section 04</a>)</li>
         <li><strong>Object</strong> — object to the processing of your personal data for specific purposes</li>
         <li><strong>Data portability</strong> — receive your data in a structured, commonly used format</li>
       </ul>
@@ -621,9 +680,9 @@
         days.</p>
     </div>
 
-    <!-- 8 -->
+    <!-- 10 -->
     <div class="pp-section">
-      <p class="section-num">08</p>
+      <p class="section-num">10</p>
       <h2>Data <em>Security</em></h2>
       <div class="pp-divider"></div>
       <p>We take reasonable technical and organizational measures to protect any personal information we hold. Our AI
@@ -633,9 +692,9 @@
         10173.</p>
     </div>
 
-    <!-- 9 -->
+    <!-- 11 -->
     <div class="pp-section">
-      <p class="section-num">09</p>
+      <p class="section-num">11</p>
       <h2>Children's <em>Privacy</em></h2>
       <div class="pp-divider"></div>
       <p>Our tools and services are designed for organizations and individuals 18 years of age and older. We do not
@@ -643,9 +702,9 @@
         platforms, please contact us immediately.</p>
     </div>
 
-    <!-- 10 -->
+    <!-- 12 -->
     <div class="pp-section">
-      <p class="section-num">10</p>
+      <p class="section-num">12</p>
       <h2>Changes to This <em>Policy</em></h2>
       <div class="pp-divider"></div>
       <p>We may update this Privacy Policy from time to time as our tools and services evolve. When we do, we will
