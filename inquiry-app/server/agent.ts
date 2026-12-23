@@ -119,6 +119,10 @@ export function toMessageParams(history: ChatMessage[]): { role: 'user' | 'assis
   return out;
 }
 
+/** Added after the message when the app asks for contact details next (server/contact.ts). */
+export const CONTACT_NEXT_NOTE =
+  'The app asks for their contact details right after this reply. Answer their message fully, set asking_for_contact to true, and end with a statement: no question and no "want me to...?" offer. If they want a person or are upset, follow the hand-off rules instead.';
+
 /** True when the model declined to answer (a refusal item instead of output text). */
 function hasRefusal(response: { output?: unknown[] }): boolean {
   return (response.output ?? []).some(
@@ -150,8 +154,13 @@ export class OpenAIAgent implements Agent {
     return this.client;
   }
 
-  async respond({ history, message }: AgentInput): Promise<AgentResult> {
-    const input = toMessageParams([...history, { role: 'user', content: message, at: '' }]);
+  async respond({ history, message, contactNext }: AgentInput): Promise<AgentResult> {
+    const input: { role: 'user' | 'assistant' | 'developer'; content: string }[] = toMessageParams([
+      ...history,
+      { role: 'user', content: message, at: '' },
+    ]);
+    // Last, so the instructions and history before it still come from OpenAI's cache.
+    if (contactNext) input.push({ role: 'developer', content: CONTACT_NEXT_NOTE });
 
     // A hard deadline over the SDK's own timeout and retries: a retry can wait on a
     // retry-after header, which the per-attempt timeout doesn't cover.

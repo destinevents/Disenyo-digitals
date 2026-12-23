@@ -316,8 +316,10 @@ export function createConversation(deps: HandlerDeps): Conversation {
       keep = { ...keep, fields: session.fields };
       if (contactPending) base.consentAt = base.consentAt ?? at;
     }
-    // Asked at most once per chat, and never when there is already a way to reach them.
-    const mayAskContact = !session.messages.some((m) => m.contact) && !questionnaire.askedForContact(session.messages);
+    // Asked at most once per chat, never right after a "no", and never when there is already a way
+    // to reach them.
+    const mayAskContact =
+      !session.messages.some((m) => m.contact) && !questionnaire.askedForContact(session.messages) && !contact.isRefusal(message);
     const askContact = (fields: LeadFields) =>
       contact.start(fields, speaksTagalog([...session.messages.filter((m) => m.role === 'user').map((m) => m.content), message]));
     const consentAlreadyShown = session.messages.some((m) => m.consentNotice);
@@ -393,9 +395,13 @@ export function createConversation(deps: HandlerDeps): Conversation {
       return { status: 200, body: response };
     }
 
+    // At least their second message about a service: the contact question follows this reply, so
+    // tell the AI not to end with a question of its own.
+    const contactNext = mayAskContact && Boolean(session.fields.service_type) && !hasContact(session.fields);
+
     let result;
     try {
-      result = await agent.respond({ history: session.messages, message });
+      result = await agent.respond({ history: session.messages, message, ...(contactNext && { contactNext }) });
     } catch (error) {
       const reason = error instanceof AgentUnavailableError ? error.message : error;
       log.error('[inquiry] assistant unavailable', sessionId, reason);

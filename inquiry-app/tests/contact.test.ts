@@ -102,6 +102,25 @@ describe('Contact details: when the bot asks', () => {
     expect((await say('Does it work for two branches'))!.followUp).toBeUndefined();
   });
 
+  it('tells the AI when the contact question comes next, so it does not ask one itself', async () => {
+    const { say, agent } = setup();
+    await say('How much is an inventory system?');
+    await say('Does it work for two branches');
+    await say(NO_THANKS);
+    await say('Does it have reports');
+    const told = vi.mocked(agent.respond).mock.calls.map(([input]) => input.contactNext ?? false);
+    expect(told).toEqual([false, true, false]); // first question, second question, after they said no
+  });
+
+  it.each(['No thanks', 'no', 'Hindi na po', 'maybe later'])('does not ask right after "%s"', async (no) => {
+    const { say, agent } = setup();
+    await say('How much is an inventory system?');
+    expect((await say(no))!.followUp).toBeUndefined();
+    expect(vi.mocked(agent.respond).mock.calls[1]![0].contactNext ?? false).toBe(false);
+    // They come back with another question: now it is fine to ask.
+    expect((await say('Does it have reports'))!.followUp!.reply).toMatch(/name\?|pangalan mo\?/i);
+  });
+
   it('does not ask someone who is only browsing, asks for a person, or has a complaint', async () => {
     const browsing = setup({ replies: [ai({ stage: 'browsing' }, {})] });
     await browsing.say('hi');

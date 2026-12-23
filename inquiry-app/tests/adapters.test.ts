@@ -7,6 +7,7 @@ import {
   AI_DEADLINE_MS,
   AI_MAX_RETRIES,
   buildSystemPrompt,
+  CONTACT_NEXT_NOTE,
   loadPromptFiles,
   DEFAULT_MODEL,
   OpenAIAgent,
@@ -251,6 +252,14 @@ describe('OpenAI agent', () => {
     expect(out.reply).toBe('Hi!');
     expect(out.quickReplies).toEqual(['Website', 'Talk to a person', 'Fourth']);
     expect(out.handoffReason).toBeNull();
+  });
+
+  it('adds a note after the message when the app asks for contact details next', async () => {
+    const parse = vi.fn(async () => ({ status: 'completed', output: [], output_parsed: parsed }));
+    const agent = new OpenAIAgent({ responses: { parse } } as unknown as OpenAI, prompt);
+    await agent.respond({ history: [], message: 'hello', contactNext: true });
+    const params = (parse.mock.calls[0] as unknown as [{ input: unknown }])[0];
+    expect(params.input).toEqual([{ role: 'user', content: 'hello' }, { role: 'developer', content: CONTACT_NEXT_NOTE }]);
   });
 
   it('uses the model it is given (INQUIRY_OPENAI_MODEL)', async () => {

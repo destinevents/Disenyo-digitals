@@ -121,6 +121,8 @@ export interface AgentResult {
 export interface AgentInput {
   history: ChatMessage[];
   message: string;
+  /** The app asks for contact details right after this reply, so the reply shouldn't end with a question. */
+  contactNext?: boolean;
 }
 
 export interface Agent {

@@ -34,7 +34,12 @@ type Ask = { state: ContactState; reply: string; quickReplies: string[] };
 
 const STOP = /^(no,? thanks?( you)?|no,? thank you|stop|cancel|later|maybe later|not now|next time|ayoko( na)?|ayaw( ko)?|(hu)?wag na( lang)?|hindi na( po)?|mamaya na( lang)?|saka na( lang)?)[\s.!]*$/i;
 const NONE = /^(skip|no|nope|none|n\/?a|wala( po)?( pa)?|hindi( po)?|not sure|nothing)[\s.!]*$/i;
-const YES = /^(yes|yeah|yep|yup|sure|ok(ay)?|please|go|oo|opo|sige( po)?)([\s,]+(please|po|sure))?[\s.!]*$/i;
+/** "No thanks", "no", "maybe later": not the moment to ask for anything. */
+export function isRefusal(message: string): boolean {
+  const text = message.trim();
+  return STOP.test(text) || NONE.test(text);
+}
+const YES =/^(yes|yeah|yep|yup|sure|ok(ay)?|please|go|oo|opo|sige( po)?)([\s,]+(please|po|sure))?[\s.!]*$/i;
 const QUESTION =
   /^(how|what|when|where|why|who|which|can|could|do|does|did|is|are|would|magkano|paano|pano|kailan|saan|ano|anong|alin|bakit|sino|meron|mayroon|pwede|puwede)\b|\b(ba|kayo|ninyo|niyo|nyo)\b/i;
 
