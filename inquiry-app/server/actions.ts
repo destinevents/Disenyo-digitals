@@ -1,8 +1,7 @@
 // Brochure, demo videos, booking, "talk to a person" and the business-type picker: answered in
-// code with fixed links, so the links are always right and these replies need no AI call. The chat
-// itself doesn't send anything to the team: Calendly collects the visitor's name and email and
+// code with fixed links, so the links are always right and these replies need no AI call. Calendly
 // emails the team for every booking, and "Talk to a person" shows the team's phone, Viber,
-// WhatsApp and Messenger.
+// WhatsApp and Messenger. Contact details are asked for in server/contact.ts.
 import { CHIP_GET_QUOTE, startTrigger } from './questionnaire.js';
 
 /** A link the chat page shows as a button. Web links open in a new tab; tel/viber links dial. */
@@ -229,7 +228,7 @@ export function linksForFlags(flags: { wantsDemo: boolean; requestedHuman: boole
   return links;
 }
 
-// Model-suggested buttons that ask for details the chat no longer collects (Calendly does).
+// Model-suggested buttons that ask for contact details: server/contact.ts asks for those itself.
 const CONTACT_CHIP = /\b(business name|name|contact|number|mobile|phone|email|e-mail|details)\b/i;
 
 // Order used to fill the buttons after an AI reply: booking and a person stay one tap away.

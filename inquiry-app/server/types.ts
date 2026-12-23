@@ -69,6 +69,8 @@ export interface ChatMessage {
   resume?: boolean;
   /** The questionnaire question this message asked, so the next message is read as its answer. */
   form?: import('./questionnaire.js').FormState;
+  /** The contact detail this message asked for (server/contact.ts), read the same way. */
+  contact?: import('./contact.js').ContactState;
 }
 
 /** What the server knows about one chat session (one inquiry_leads row). */

@@ -4,9 +4,11 @@ import { createHash } from 'node:crypto';
 import { BOOK_CALL_LINK, BUSINESS_TYPES, CHIP_BOOK_CALL, CHIP_TALK_TO_PERSON, CHIP_WATCH_DEMO, linksForFlags, matchQuickIntent, mergeQuickReplies, PHONE_LINK, quickAnswer, type ChatLink } from './actions.js';
 import { AgentUnavailableError } from './agent.js';
 import { decideStage, hasContact, isDeletionRequest, mergeFields, needsAlert } from './readiness.js';
-import type { Agent, AlertKind, ChatMessage, LeadSession, LeadSink, LeadStore, LeadUpdate, Notifier, Source, Stage } from './types.js';
+import type { Agent, AlertKind, ChatMessage, LeadFields, LeadSession, LeadSink, LeadStore, LeadUpdate, Notifier, Source, Stage } from './types.js';
 import { emptyFields } from './types.js';
 import { isOriginAllowed, parseInquiryRequest } from './validate.js';
+import * as contact from './contact.js';
+import { isTagalog, speaksTagalog } from './language.js';
 import * as questionnaire from './questionnaire.js';
 
 export const SESSION_MESSAGE_LIMIT = 20;
@@ -136,12 +138,13 @@ export const BOT_ON_REPLY = "Hi, I'm back! 😊 Ask me anything about Disenyo's 
 export const AI_INTRO_EN = "Hi there! I'm Disenyo's AI assistant 😊";
 export const AI_INTRO_TL = 'Hi hi! Ako ang AI assistant ng Disenyo 😊';
 
-// Common Tagalog words, to answer a Tagalog or Taglish first message with the Taglish intro.
-const TAGALOG =
-  /\b(po|opo|ba|ano|anong|magkano|kayo|kami|tayo|ako|ko|mo|niyo|ninyo|nyo|pwede|puwede|paano|pano|saan|kailan|meron|mayroon|wala|naman|lang|sana|salamat|ng|mga|sa|ang|yung|ito|gusto|kailangan|hindi|oo|sige|kumusta|kamusta)\b/i;
-
 export function aiIntroFor(message: string): string {
-  return TAGALOG.test(message) ? AI_INTRO_TL : AI_INTRO_EN;
+  return isTagalog(message) ? AI_INTRO_TL : AI_INTRO_EN;
+}
+
+/** True when a reply ends with a question, so a second question would mix up the answers. */
+function endsWithQuestion(reply: string): boolean {
+  return /\?[^.!?]*$/.test(reply);
 }
 
 /** Which chat the message came from. Messenger can reach the person in the same chat. */
@@ -253,7 +256,7 @@ export function createConversation(deps: HandlerDeps): Conversation {
       consentAt: session.consentAt,
       alertedAt: session.alertedAt,
     };
-    const keep = { stage: session.stage, score: session.score, summary: session.summary, fields: session.fields };
+    let keep = { stage: session.stage, score: session.score, summary: session.summary, fields: session.fields };
 
     // Messenger: "bot on" switches the bot back on in this chat, even during a hand-over.
     if (channel === 'messenger' && BOT_ON.test(message)) {
@@ -297,13 +300,34 @@ export function createConversation(deps: HandlerDeps): Conversation {
     }
 
     // Brochure, demo, booking, "talk to a person" and business-type answers get fixed replies with
-    // the right links, straight away and without an AI call. Nothing is sent to the team from the
-    // web chat: Calendly collects the visitor's details and emails the team for each booking.
+    // the right links, straight away and without an AI call.
     const intent = matchQuickIntent(message);
+
+    // Contact details: the last bot message asked for one (server/contact.ts). When this message is
+    // something else instead, keep what they gave and handle the message normally below.
+    // contactPending: they gave a phone or email, and the team still has to be told.
+    let contactPending = false;
+    const contactState = contact.activeContact(session.messages);
+    if (contactState) {
+      const step = contact.answer(contactState, message, session.fields, intent !== null || questionnaire.startTrigger(message) !== null);
+      if (step.kind !== 'leave') return contactStep(step, contactState, { input, session, base, userMessage, at, channel });
+      contactPending = step.pending;
+      session = { ...session, fields: mergeFields(session.fields, contact.withGiven(step.given)) };
+      keep = { ...keep, fields: session.fields };
+      if (contactPending) base.consentAt = base.consentAt ?? at;
+    }
+    // Asked at most once per chat, and never when there is already a way to reach them.
+    const mayAskContact = !session.messages.some((m) => m.contact) && !questionnaire.askedForContact(session.messages);
+    const askContact = (fields: LeadFields) =>
+      contact.start(fields, speaksTagalog([...session.messages.filter((m) => m.role === 'user').map((m) => m.content), message]));
+    const consentAlreadyShown = session.messages.some((m) => m.consentNotice);
 
     // The project questionnaire: the last bot message asked a question, or this message asks for a quote.
     const form = questionnaire.activeForm(session.messages);
     const formStart = form ? null : questionnaire.startTrigger(message);
+    if (formStart && contactPending && (await tellTeamAboutContact({ ...base, ...keep, messages: session.messages }))) {
+      base.alertedAt = base.alertedAt ?? at;
+    }
     if (form || formStart) {
       const usd = questionnaire.prefersUsd([...session.messages.filter((m) => m.role === 'user').map((m) => m.content), message]);
       const escape = intent === 'person' || intent === 'book_call' || intent === 'demo' || intent === 'browse_demos' || intent === 'brochure';
@@ -323,7 +347,9 @@ export function createConversation(deps: HandlerDeps): Conversation {
       const assistant: ChatMessage = { role: 'assistant', content: MESSENGER_HANDOFF_REPLY, at, handoff: true };
       const update: LeadUpdate = { ...base, ...keep, stage, score, messages: [...session.messages, userMessage, assistant] };
       await save(update);
-      if (!session.alertedAt) await alertOnce('lead', update, 'asked for a person on Messenger: reply in the Page inbox');
+      // Every hand-over is alerted, even after an earlier alert for this lead: the bot now goes
+      // quiet, so nobody would answer. (Messages during the quiet time never get here.)
+      await alertOnce('lead', update, 'asked for a person on Messenger: reply in the Page inbox');
       return {
         status: 200,
         body: { reply: MESSENGER_HANDOFF_REPLY, quickReplies: [], stage, links: [PHONE_LINK] },
@@ -340,18 +366,30 @@ export function createConversation(deps: HandlerDeps): Conversation {
         requestedCall: answer.requestedCall,
         handoffReason: null,
       });
+      // They just picked their business, so they are interested: ask for their details in place of
+      // the booking invitation, and keep its booking button.
+      const asked = intent === 'business' && mayAskContact && !hasContact(fields) ? askContact(fields) : null;
+      const followUp = asked ? { reply: asked.reply, links: answer.followUp?.links ?? [] } : answer.followUp;
+      const showConsent = asked !== null && !consentAlreadyShown;
+
       const replies: ChatMessage[] = [{ role: 'assistant', content: answer.reply, at, links: answer.links }];
-      if (answer.followUp) replies.push({ role: 'assistant', content: answer.followUp.reply, at, links: answer.followUp.links });
-      await save({
+      if (followUp) replies.push({ role: 'assistant', content: followUp.reply, at, links: followUp.links });
+      const last = replies[replies.length - 1]!;
+      if (asked) last.contact = asked.state;
+      if (showConsent) last.consentNotice = true;
+      const update: LeadUpdate = {
         ...base,
         stage,
         score,
         summary: session.summary,
         fields,
         messages: [...session.messages, userMessage, ...replies],
-      });
-      const response: InquiryResponse = { reply: answer.reply, quickReplies: answer.quickReplies, stage, links: answer.links };
-      if (answer.followUp) response.followUp = answer.followUp;
+      };
+      await save(update);
+      if (contactPending) await tellTeamAboutContact(update);
+      const response: InquiryResponse = { reply: answer.reply, quickReplies: asked?.quickReplies ?? answer.quickReplies, stage, links: answer.links };
+      if (followUp) response.followUp = followUp;
+      if (showConsent) response.consentNotice = CONSENT_NOTICE;
       return { status: 200, body: response };
     }
 
@@ -362,22 +400,33 @@ export function createConversation(deps: HandlerDeps): Conversation {
       const reason = error instanceof AgentUnavailableError ? error.message : error;
       log.error('[inquiry] assistant unavailable', sessionId, reason);
       // The message is still saved (06_API_SPEC.md), so the team can follow up.
-      await save({ ...base, ...keep, messages: [...session.messages, userMessage] });
+      const unanswered: LeadUpdate = { ...base, ...keep, messages: [...session.messages, userMessage] };
+      await save(unanswered);
+      if (contactPending) await tellTeamAboutContact(unanswered);
       return { status: 503, body: fallback };
     }
 
     const fields = mergeFields(session.fields, result.fields);
     const { stage, score } = decideStage(session.stage, fields, result);
 
-    const consentAlreadyShown = session.messages.some((m) => m.consentNotice);
-    const showConsent = !consentAlreadyShown && (result.askingForContact || hasContact(fields));
+    // Ask for contact details once they are interested: the AI says so, or this is at least their
+    // second message about a service (the first one gets the "type of business" dropdown). Not
+    // while the AI is asking something itself, and not when they want a person or have a complaint.
+    const interested = result.askingForContact || Boolean(fields.service_type && (session.fields.service_type || fields.industry));
+    const handingOff = result.requestedHuman || result.handoffReason !== null;
+    const asked =
+      interested && mayAskContact && !handingOff && !hasContact(fields) && !endsWithQuestion(result.reply) ? askContact(fields) : null;
+
+    const showConsent = !consentAlreadyShown && (result.askingForContact || asked !== null || hasContact(fields));
     // Consent is recorded when contact details are given after the notice was shown.
-    const consentAt = session.consentAt ?? (consentAlreadyShown && hasContact(fields) ? at : null);
+    const consentAt = base.consentAt ?? (consentAlreadyShown && hasContact(fields) ? at : null);
 
     const links = linksForFlags(result);
     const assistantMessage: ChatMessage = { role: 'assistant', content: result.reply, at };
     if (links.length) assistantMessage.links = links;
     if (showConsent) assistantMessage.consentNotice = true;
+    const replies = [assistantMessage];
+    if (asked) replies.push({ role: 'assistant', content: asked.reply, at, contact: asked.state });
 
     const update: LeadUpdate = {
       ...base,
@@ -385,21 +434,31 @@ export function createConversation(deps: HandlerDeps): Conversation {
       score,
       summary: result.summary || session.summary,
       fields,
-      messages: [...session.messages, userMessage, assistantMessage],
+      messages: [...session.messages, userMessage, ...replies],
       consentAt,
     };
 
     await save(update);
 
     // Alert only when the team can act on it: the prospect left a phone or email, or (Messenger)
-    // the team can reply in the same chat. Web visitors are sent to Calendly, which emails the team.
+    // the team can reply in the same chat. Once per lead, but asking for a person (or a complaint)
+    // still gets through after the alert for their contact details.
     const reachable = hasContact(fields) || channel === 'messenger';
-    if (needsAlert(stage) && !session.alertedAt && reachable) {
+    const newHandoff = stage === 'handoff' && session.stage !== 'handoff';
+    if (needsAlert(stage) && (!session.alertedAt || newHandoff) && reachable) {
       await alertOnce('lead', update, result.handoffReason ?? (result.requestedHuman ? 'asked for a person' : null));
+    } else if (contactPending) {
+      await tellTeamAboutContact(update);
     }
 
     const response: InquiryResponse = { reply: result.reply, quickReplies: mergeQuickReplies(result.quickReplies), stage };
     if (links.length) response.links = links;
+    if (asked) {
+      response.followUp = { reply: asked.reply, links: [] };
+      response.quickReplies = asked.quickReplies;
+      if (showConsent) response.consentNotice = CONSENT_NOTICE;
+      return { status: 200, body: response };
+    }
     // Once they've asked about a service, the page offers a "type of business" dropdown instead of
     // the AI asking for their industry (the dropdown then shows the matching demo and booking).
     if (fields.service_type && !fields.industry && !result.requestedHuman) response.businessPicker = { prompt: BUSINESS_PICKER_PROMPT, options: [...BUSINESS_TYPES] };
@@ -414,6 +473,50 @@ export function createConversation(deps: HandlerDeps): Conversation {
     userMessage: ChatMessage;
     at: string;
     channel: Channel;
+  }
+
+  /** Emails the team a lead's new phone or email. Returns true only if it was delivered. */
+  async function tellTeamAboutContact(update: LeadUpdate): Promise<boolean> {
+    if (config.alertsReachTeam === false) return false;
+    return alertOnce(update.alertedAt ? 'contact_update' : 'lead', update, null);
+  }
+
+  /** One answer to a contact question: save it, then ask the next one, or thank them and tell the team. */
+  async function contactStep(
+    step: Exclude<contact.ContactStep, { kind: 'leave' }>,
+    state: contact.ContactState,
+    ctx: StepContext,
+  ): Promise<ConversationResult> {
+    const { session, base, userMessage, at } = ctx;
+    const fields = mergeFields(session.fields, contact.withGiven(step.given));
+    const { stage, score } = decideStage(session.stage, fields, {
+      stage: 'qualifying',
+      score: session.score ?? 2,
+      requestedHuman: false,
+      requestedCall: false,
+      handoffReason: null,
+    });
+    const history = [...session.messages, userMessage];
+    const update: LeadUpdate = {
+      ...base,
+      stage,
+      score,
+      summary: session.summary,
+      fields,
+      consentAt: base.consentAt ?? (step.pending ? at : null),
+      messages: history,
+    };
+
+    if (step.kind === 'ask') {
+      await save({ ...update, messages: [...history, { role: 'assistant', content: step.reply, at, contact: step.state }] });
+      return { status: 200, body: { reply: step.reply, quickReplies: step.quickReplies, stage } };
+    }
+
+    const told = step.pending && (await tellTeamAboutContact(update));
+    if (told) update.alertedAt = base.alertedAt ?? at;
+    const reply = contact.closing(fields, told, state.tagalog ?? false, CONTACT_EMAIL);
+    await save({ ...update, messages: [...history, { role: 'assistant', content: reply, at }] });
+    return { status: 200, body: { reply, quickReplies: [CHIP_WATCH_DEMO, CHIP_BOOK_CALL, CHIP_TALK_TO_PERSON], stage } };
   }
 
   async function questionnaireStep(

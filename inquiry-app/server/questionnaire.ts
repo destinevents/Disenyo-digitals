@@ -260,8 +260,8 @@ export function start(form: FormId | 'pick', usd: boolean): Extract<StepResult, 
   return form === 'pick' ? ask(state) : ask(state, FIRST_QUESTION_INTRO);
 }
 
-const EMAIL = /[^\s@<>(),;:]+@[^\s@<>(),;:]+\.[a-z]{2,}/i;
-const PHONE = /\+?\d[\d\s().-]{6,}\d/;
+export const EMAIL = /[^\s@<>(),;:]+@[^\s@<>(),;:]+\.[a-z]{2,}/i;
+export const PHONE = /\+?\d[\d\s().-]{6,}\d/;
 
 /** Reads one answer. `escape` says whether the message is a different request (a chip, "talk to a person"). */
 export function answer(state: FormState, message: string, escape: boolean): StepResult {
@@ -351,6 +351,11 @@ export function answerLines(form: FormId, answers: Record<string, string>): { qu
   return FORMS[form].questions
     .filter((q) => answers[q.key] !== undefined)
     .map((q) => ({ question: q.label, answer: answers[q.key]! }));
+}
+
+/** True when a questionnaire in this chat already got to its contact question. */
+export function askedForContact(messages: { form?: FormState }[]): boolean {
+  return messages.some((m) => m.form && questionFor(m.form)?.key === 'contact');
 }
 
 /** Most recent questionnaire state, if the last assistant message asked a question. */

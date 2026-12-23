@@ -11,7 +11,8 @@ A visitor clicks **Inquire with AI** on disenyodigitals.com (`inquire-widget.js`
 3. asks OpenAI (`gpt-6-luna`) for a reply plus the extracted lead fields, in one structured response;
 4. decides the stage and score itself, using the "ready for consultation" rule;
 5. saves the lead to `inquiry_leads` in HQ Supabase;
-6. sends one alert (email and/or Telegram) when the lead becomes ready or asks for a person, and one follow-up if contact details arrive after that alert.
+6. asks an interested customer for their contact details, one at a time (`server/contact.ts`);
+7. alerts the team (email and/or Telegram) when a customer gives a phone or email, becomes ready, or asks for a person.
 
 The browser never sees a key. The planning docs (PRD, security review, budget) are kept privately, outside this public repo.
 
@@ -138,11 +139,12 @@ The same assistant answers messages sent to the Disenyo Facebook Page, through `
 
 - **Brochure, demos and booking are handled in code** (`server/actions.ts`), not by the AI, so the links are always right: "Browse service brochure" opens the Heyzine flip-book; "demo", "sample work", "portfolio" and "Watch demo" show the All Services demo; "Specific business demo" lists the Inventory, Café, Payroll, Clinic and Staycation demos plus "Others" (Calendly).
 - **Type of business:** the AI no longer asks for industry or location. Once someone asks about a service, the page shows a "What type of business is this for?" dropdown (with "Others" to type it in). The choice is saved as the lead's industry and answered with the closest demo and the booking link.
-- **"Talk to a person"** (chip and header button) shows Call/text and Viber (0906 571 3298), WhatsApp (+61 422 770 601) and Messenger (disenyodigitals). **"Book a call"** opens Calendly (https://calendly.com/disenyodigitalsdemo). The chat never asks for a name or contact details. Nothing is "sent to the team" from the chat, and the chat never says so.
+- **"Talk to a person"** (chip and header button) shows Call/text and Viber (0906 571 3298), WhatsApp (+61 422 770 601) and Messenger (disenyodigitals). **"Book a call"** opens Calendly (https://calendly.com/disenyodigitalsdemo).
+- **Contact details** (`server/contact.ts`, website and Messenger): once someone is interested in a service, the chat asks for their name, business name (optional), mobile number and email, one at a time, in Taglish or English to match them. It asks after they pick their type of business, or on their next service question, at most once per chat, and not when they want a person, have a complaint or already gave a phone or email. "Skip" skips one, "No thanks" ends it, and asking something else just gets answered. Typing everything in one message works too, and in Messenger the Facebook name is used. Each answer is saved straight away; the team gets one email when it ends, with the customer's address as Reply-To, so replying to the alert emails the customer. The chat only says the team was told when that email really went out.
 - The clinic, café/inventory and payroll videos are hosted on the site (`demos/`); All Services and Staycation are on Google Drive and must stay shared as "Anyone with the link can view".
 - To add a demo, add it to `DEMOS` in `server/actions.ts` and to `quickAnswer`, then run `npm test` and `npm run build`.
 - Every conversation is still saved in `inquiry_leads` in the HQ Supabase project. Only HQ admins can read them.
-- Alert emails (and Telegram, if set up) go out only when a prospect volunteers a phone or email in the chat and is ready or asks for a person, plus any "delete my data" request. Bookings come by email from Calendly instead.
+- Alert emails (and Telegram, if set up) go out when a customer gives their contact details, finishes the "Get a quote" questionnaire, is ready with a phone or email given, or types "delete my data". Asking for a person in Messenger always sends one, even after an earlier alert, because the bot goes quiet there. If someone gives a number and then closes the chat before the next question, no email goes out, but the number is on the lead (HQ and the Google Sheet). Bookings come by email from Calendly instead.
 - Alert emails come from `alerts@disenyodigitals.com`. When the prospect gave an email, it is the Reply-To, so the team can answer with Reply.
 - To export leads, open the table view in Supabase and download a CSV.
 
