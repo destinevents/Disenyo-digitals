@@ -327,6 +327,13 @@ describe('Contact details: reading a name', () => {
     expect(step.given.name).toBeUndefined();
   });
 
+  it('says their name once when it already knows it', () => {
+    for (const tagalog of [true, false]) {
+      const { reply } = start({ ...emptyFields(), name: 'Ana Cruz' }, tagalog, ['name', 'phone']);
+      expect(reply.match(/Ana/g)).toHaveLength(1);
+    }
+  });
+
   it('starts at the first missing detail', () => {
     expect(start({ ...emptyFields(), name: 'Ana' }, false).state.field).toBe('business_name');
     expect(start({ ...emptyFields(), name: 'Ana', business_name: 'Bloom' }, false).state.field).toBe('phone');

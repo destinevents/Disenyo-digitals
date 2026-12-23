@@ -77,7 +77,8 @@ export function start(fields: LeadFields, tagalog: boolean, order: ContactField[
   const lead = tagalog
     ? `Para ma-follow up ka ng team namin${name ? `, ${name}` : ''}, kunin ko lang ang details mo 😊`
     : `So our team can follow up with you${name ? `, ${name}` : ''}, let me grab a few details 😊`;
-  const first = ask(state, fields, lead);
+  // The lead-in already says their name, so the question itself doesn't repeat it.
+  const first = ask(state, { ...fields, name: null }, lead);
   return { ...first, quickReplies: field === 'name' ? [NO_THANKS] : [SKIP, NO_THANKS] };
 }
 
