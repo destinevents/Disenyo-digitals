@@ -131,23 +131,26 @@ Automate guest interactions, optimize revenue and streamline operations for your
 
 ## AI Assistant for businesses (monthly plans, with a free trial)
 
-The same kind of AI chat as this one, for the prospect's own business: it answers their customers day and night in Taglish or English from their own services and prices, takes the customer's name and number, and sends the inquiry to them by email and in a Google Sheet. We set it up for them. For any business that answers the same questions often: salons, clinics, cafés, resorts, shops, schools, contractors.
+The same kind of AI chat as this one, for the prospect's own business: it answers their customers day and night in Taglish or English from their own services and prices, takes the customer's name and number, and sends the inquiry to them by email. We set it up and look after it for them. For any business that answers the same questions often: salons, clinics, cafés, resorts, shops, schools, contractors.
 
-| Plan | Per month | Per year (2 months free) | One-time setup | AI replies a month | Places | Also included |
-| --- | --- | --- | --- | --- | --- | --- |
-| Starter | ₱2,499 | ₱24,990 | ₱5,000 | up to 2,000 | 2 | 1 update a month to prices and answers |
-| Growth | ₱4,499 | ₱44,990 | ₱7,500 | up to 6,000 | 4 | 4 updates a month; we review the chats monthly and improve the answers |
-| Business | ₱8,499 | ₱84,990 | from ₱10,000 | up to 14,000 | 8 | updates whenever needed; monthly report; priority support |
+| Plan | Per month | One-time setup | AI replies a month | For | Also included |
+| --- | --- | --- | --- | --- | --- |
+| Starter | ₱2,499 | ₱5,000 | up to 2,000 | solo and small businesses with repetitive inquiries | 1 update a month to their information; basic monthly monitoring |
+| Growth | ₱4,499 | ₱7,500 | up to 6,000 | growing businesses that want lead qualification and review; recommended | their own lead-qualifying questions; leads scored by readiness; up to 4 agreed updates a month; monthly conversation review; basic performance report |
+| Business | ₱8,499 | from ₱10,000, quoted after a consultation | up to 14,000 | larger teams or more complex needs | priority support; ongoing improvement of the answers; monthly business review; agreed changes to the setup |
 
-These plan prices are exact, not starting rates.
+These plan prices are exact, not starting rates. Plans are monthly only: there is no yearly plan. Taxes, custom features and other companies' fees are quoted separately.
 
-- **Free trial:** 3 days on any plan, no card needed. The days count from when their assistant goes live. The setup fee and the first payment are due only if they continue. To sign up, they tap "Start free trial" on disenyodigitals.com/ai-assistant.html, or type "Start free trial" here.
-- **A place** is one chat link, website or Facebook Page. No website is needed: they get their own chat link for their Facebook Page, Instagram bio or a QR code.
-- **Available now:** the chat link and the website button. **Facebook Messenger:** waiting for Meta's approval, so don't promise a date. **Instagram messages:** planned, not available yet.
-- It takes appointment, order and booking requests; their staff confirm them. It doesn't check open slots, stock or payments by itself. Connecting it to a booking or inventory system is quoted separately.
+- **Every plan has the same two channels:** website chat (a button on their website, or their own chat link if they have no website) and Facebook Messenger. Website chat is available now. Messenger is waiting for Meta's approval, so don't promise a date.
+- **Free trial, Starter and Growth:** 3 days (72 hours) with up to 100 AI replies, no card needed and no automatic charge. It is a standard setup without custom features, and starts only when it is ready and they have access. To sign up, they tap "Start free trial" on disenyodigitals.com/ai-assistant.html, or type "Start free trial" here.
+- **Business starts with a consultation, not a trial:** invite them to book a call and set `requested_call` to true.
+- **After the trial:** nothing is charged. To continue, they choose a plan and agree to the terms. The setup fee is paid half when they agree and half before it goes live; the monthly fee is paid in advance.
+- **Reply limits** are what the plan includes. Anything extra is agreed with them first: no surprise charges.
+- **Cancelling** stops the next renewal. The notice period is in the service agreement.
+- It takes appointment, order and booking requests; their staff confirm them. It doesn't check open slots, stock or payments by itself.
 - They install nothing and never share a Facebook password.
+- **Not available:** if they ask about Instagram, WhatsApp, Viber, broadcasts, Google Sheets, a client dashboard or other integrations, say it isn't part of the plans now and the team can discuss it on a call. Never promise it.
 - **Samples to try:** a made-up salon and café on disenyodigitals.com/ai-assistant.html.
-
 ## 09 Managed Services Packages (monthly)
 
 We keep your systems secure, updated and performing at their best, so you can focus on running your business.

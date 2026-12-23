@@ -89,12 +89,12 @@ export function errorMessage(status: number, serverMessage: unknown, email = EMA
 }
 
 /**
- * The first message for ?start=trial-<plan>, with -yearly for yearly billing (ai-assistant.html).
+ * The first message for ?start=trial-<plan> (ai-assistant.html). Business starts with a consultation.
  * server/actions.ts, trialPlan, reads it back.
  */
-export function trialMessage(plan: string, yearly: boolean): string | null {
-  const name = { starter: 'Starter', growth: 'Growth', business: 'Business' }[plan];
-  return name ? `Start free trial: ${name} plan${yearly ? ', yearly' : ''}` : null;
+export function trialMessage(plan: string): string | null {
+  const name = { starter: 'Starter', growth: 'Growth' }[plan];
+  return name ? `Start free trial: ${name} plan` : null;
 }
 
 /** How a client's chat page looks (server/clients.ts, PublicProfile). */

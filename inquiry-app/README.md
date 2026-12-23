@@ -107,7 +107,7 @@ The same chat can answer for other businesses, on their website, by link, or on 
 
 ## Plans and free trial (ai-assistant.html)
 
-The plans page's "Start free trial" buttons open this chat with the plan already chosen (`data-inquire="trial-growth"`, or `trial-growth-yearly`). The bot asks for their details and emails the team a lead whose service is "AI Assistant free trial: Growth plan". Setting up the bot, the 3 days and the payment link are done by the team.
+The plans page's "Start free trial" buttons open this chat with the plan already chosen (`data-inquire="trial-growth"`). The bot asks for their details and emails the team a lead whose service is "AI Assistant free trial: Growth plan". Business starts with a consultation on Calendly instead. Setting up the bot, ending the trial after 72 hours or 100 replies, and billing are all done by the team: nothing counts or stops them yet.
 
 To change a price, change it in both `ai-assistant.html` (the `data-` numbers and the text) and `knowledge/disenyo.md`, so the page and the bot agree. The homepage names the lowest one ("from ₱2,499"). `npm test` checks that all three match. The trial length is `TRIAL_DAYS` in `server/actions.ts`.
 

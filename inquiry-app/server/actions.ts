@@ -92,14 +92,16 @@ export interface QuickAnswer extends AnswerPart {
 
 /** AI Assistant plans (ai-assistant.html, knowledge/disenyo.md). tests/trial.test.ts keeps them the same. */
 export const TRIAL_DAYS = 3;
-const TRIAL_PLAN = /^start free trial: (starter|growth|business) plan(, yearly)?$/i;
+/** What the trial includes. Nothing counts or stops it yet: the team watches it by hand. */
+export const TRIAL_REPLIES = 100;
+const TRIAL_PLAN = /^start free trial: (starter|growth) plan$/i;
 // Asking for it, not asking about it: a question goes to the AI.
 const TRIAL = /^(i (want|need|would like)|i'd like|can i (get|start)|(please )?(start|get|try|avail)|sign (me )?up for|gusto ko|pa-?avail|mag-?a-?avail)\b.{0,30}\bfree trial\b[\s.!]*$/i;
 
-/** "Growth plan, yearly" from the page's button, or null. */
+/** "Growth plan" from the page's button, or null. */
 export function trialPlan(message: string): string | null {
   const m = TRIAL_PLAN.exec(message.trim());
-  return m ? `${m[1]![0]!.toUpperCase()}${m[1]!.slice(1).toLowerCase()} plan${m[2] ? ', yearly' : ''}` : null;
+  return m ? `${m[1]![0]!.toUpperCase()}${m[1]!.slice(1).toLowerCase()} plan` : null;
 }
 
 const BUSINESS = /^\s*my business:\s*(.+)$/i;
@@ -226,11 +228,11 @@ export function quickAnswer(intent: QuickIntent, message = ''): QuickAnswer {
     case 'trial': {
       const plan = trialPlan(message);
       const tagalog = isTagalog(message);
-      const what = plan ? `${plan.split(',')[0]} ` : '';
+      const what = plan ? `${plan} ` : '';
       return {
         reply: tagalog
-          ? `Yey! ${TRIAL_DAYS} days ang free trial, at walang card na kailangan. Kami ang magse-setup gamit ang sarili mong services at prices 😊`
-          : `Great choice! Your ${what}free trial is ${TRIAL_DAYS} days, no card needed. We set it up for you with your own services and prices 😊`,
+          ? `Yey! ${TRIAL_DAYS} days ang free trial, hanggang ${TRIAL_REPLIES} AI replies, at walang card na kailangan. Kami ang magse-setup gamit ang sarili mong services at prices 😊`
+          : `Great choice! Your ${what}free trial is ${TRIAL_DAYS} days with up to ${TRIAL_REPLIES} AI replies, no card needed and no automatic charge. We set it up with your own services and prices 😊`,
         knownContactReply: tagalog
           ? `Yey! Nasa amin na ang details mo, kaya ang team namin na ang magko-contact sa'yo para simulan ang free trial 😊`
           : `Great choice! We already have your details, so our team will contact you to start your ${what}free trial 😊`,

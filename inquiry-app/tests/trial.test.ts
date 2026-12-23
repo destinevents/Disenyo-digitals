@@ -2,7 +2,7 @@
 // the bot takes the sign-up from there.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
-import { matchQuickIntent, TRIAL_DAYS, trialPlan } from '../server/actions.js';
+import { CALENDLY_URL, matchQuickIntent, TRIAL_DAYS, TRIAL_REPLIES, trialPlan } from '../server/actions.js';
 import { CONSENT_NOTICE, createConversation } from '../server/handler.js';
 import { MemoryStore } from '../server/stores/memoryStore.js';
 import { emptyFields, type Agent, type Alert } from '../server/types.js';
@@ -36,34 +36,35 @@ function setup() {
 describe('Free trial sign-up', () => {
   it('takes the plan from the button, asks for their details, and emails the team once', async () => {
     const { say, alerts, agent, lead } = setup();
-    const first = await say(trialMessage('growth', true)!);
+    const first = await say(trialMessage('growth')!);
     expect(first.reply).toContain(`${TRIAL_DAYS} days`);
+    expect(first.reply).toContain(`${TRIAL_REPLIES} AI replies`);
     expect(first.reply).toContain('Growth');
     expect(first.followUp!.reply).toMatch(/what's your name\?/i);
     expect(first.consentNotice).toBe(CONSENT_NOTICE);
     for (const t of ['Ana Cruz', 'Bloom Café', '0917 123 4567']) await say(t);
     expect((await say('ana@bloom.ph')).reply).toMatch(/passed your details/);
     expect(alerts).toHaveLength(1);
-    expect(alerts[0]!.fields).toMatchObject({ service_type: 'AI Assistant free trial: Growth plan, yearly', business_name: 'Bloom Café', email: 'ana@bloom.ph' });
-    expect(lead().fields.service_type).toBe('AI Assistant free trial: Growth plan, yearly');
+    expect(alerts[0]!.fields).toMatchObject({ service_type: 'AI Assistant free trial: Growth plan', business_name: 'Bloom Café', email: 'ana@bloom.ph' });
+    expect(lead().fields.service_type).toBe('AI Assistant free trial: Growth plan');
     expect(agent.respond).not.toHaveBeenCalled();
   });
 
   it('someone who already gave their details is signed up without asking again', async () => {
     const { say, alerts } = setup();
-    for (const t of [trialMessage('starter', false)!, 'Ana, Bloom, 0917 123 4567, ana@bloom.ph']) await say(t);
-    const again = await say(trialMessage('business', false)!);
+    for (const t of [trialMessage('starter')!, 'Ana, Bloom, 0917 123 4567, ana@bloom.ph']) await say(t);
+    const again = await say(trialMessage('growth')!);
     expect(again.followUp).toBeUndefined();
     expect(again.reply).toMatch(/our team/i);
     expect(alerts).toHaveLength(2);
-    expect(alerts[1]!.fields.service_type).toBe('AI Assistant free trial: Business plan');
+    expect(alerts[1]!.fields.service_type).toBe('AI Assistant free trial: Growth plan');
   });
 
   it('asks again when they said no earlier: now they want something from us', async () => {
     const { say } = setup();
-    await say(trialMessage('starter', false)!);
+    await say(trialMessage('starter')!);
     await say('No thanks');
-    expect((await say(trialMessage('starter', false)!)).followUp!.reply).toMatch(/name\?/i);
+    expect((await say(trialMessage('starter')!)).followUp!.reply).toMatch(/name\?/i);
   });
 
   it('works typed in Taglish, and answers in Taglish', async () => {
@@ -78,9 +79,11 @@ describe('Free trial sign-up', () => {
     (q) => expect(matchQuickIntent(q)).toBeNull(),
   );
 
-  it('ignores a plan that does not exist', () => {
-    expect(trialMessage('gold', false)).toBeNull();
-    expect(trialPlan('Start free trial: Gold plan')).toBeNull();
+  it('has no trial for Business, or for a plan that does not exist', () => {
+    for (const plan of ['business', 'gold']) {
+      expect(trialMessage(plan)).toBeNull();
+      expect(trialPlan(`Start free trial: ${plan} plan`)).toBeNull();
+    }
   });
 });
 
@@ -92,9 +95,17 @@ describe('The plans page', () => {
   }));
   const peso = (n: number) => `₱${n.toLocaleString('en-US')}`;
 
-  it('has a trial button that works for every plan', () => {
+  it('has a working trial button for Starter and Growth, and a consultation for Business', () => {
     expect(plans.map((p) => p.id)).toEqual(['starter', 'growth', 'business']);
-    for (const { id } of plans) expect(trialMessage(id, false)).not.toBeNull();
+    const trials = [...page.matchAll(/data-inquire="trial-(\w+)"/g)].map((m) => m[1]!);
+    expect(trials).toEqual(['starter', 'growth']);
+    for (const id of trials) expect(trialMessage(id)).not.toBeNull();
+    expect(page.slice(page.indexOf('data-plan="business"'))).toContain(CALENDLY_URL);
+  });
+
+  it('advertises only what the founder approved for launch', () => {
+    expect(page).not.toMatch(/instagram|whatsapp|viber|broadcast|google sheet|yearly|a year\b/i);
+    expect(page).toContain(`up to ${TRIAL_REPLIES} AI replies`);
   });
 
   it('the homepage names the lowest price and the trial length', () => {
@@ -114,7 +125,7 @@ describe('The plans page', () => {
     for (const p of plans) {
       const line = knowledge.split('\n').find((l) => l.toLowerCase().startsWith(`| ${p.id} |`));
       expect(line, p.id).toBeDefined();
-      for (const amount of [peso(p.monthly), peso(p.monthly * 10), peso(p.setup)]) expect(line).toContain(amount);
+      for (const amount of [peso(p.monthly), peso(p.setup)]) expect(line).toContain(amount);
       expect(line).toContain(p.replies.toLocaleString('en-US'));
     }
     expect(page).toContain(`${TRIAL_DAYS} days`);

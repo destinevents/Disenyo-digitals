@@ -273,50 +273,7 @@
 
     /* Plans */
     .plans-head {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: end;
-      justify-content: space-between;
-      gap: 1.5rem;
-      margin-bottom: 2.25rem
-    }
-
-    .billing {
-      display: flex;
-      gap: .25rem;
-      padding: .25rem;
-      border: 1px solid var(--rule);
-      border-radius: 999px;
-      background: var(--paper)
-    }
-
-    .billing label {
-      position: relative;
-      cursor: pointer
-    }
-
-    .billing input {
-      position: absolute;
-      opacity: 0;
-      inset: 0
-    }
-
-    .billing span {
-      display: block;
-      padding: .55rem 1.15rem;
-      border-radius: 999px;
-      font-weight: 500;
-      font-size: .95rem
-    }
-
-    .billing input:checked+span {
-      background: var(--ink);
-      color: #fff
-    }
-
-    .billing input:focus-visible+span {
-      outline: 2px solid var(--clay);
-      outline-offset: 3px
+      margin-bottom: 2.75rem
     }
 
     .plans {
@@ -645,7 +602,7 @@
             <a class="btn" href="#plans">See plans, start free</a>
             <a class="btn quiet" href="#trial">How the trial works</a>
           </div>
-          <small>Free for 3 days. No card needed. We set it up for you.</small>
+          <small>Free for 3 days. No card needed, no automatic charge.</small>
         </div>
         <div class="try">
           <div class="try-head">
@@ -664,64 +621,67 @@
     <section id="plans">
       <div class="wrap">
         <div class="plans-head">
-          <div>
-            <h2>Pick a plan. Try it first.</h2>
-            <p class="intro">Every plan starts with 3 days free. You pay only if you keep it.</p>
-          </div>
-          <div class="billing" role="radiogroup" aria-label="Billing">
-            <label><input type="radio" name="billing" value="monthly" checked><span>Monthly</span></label>
-            <label><input type="radio" name="billing" value="yearly"><span>Yearly, 2 months free</span></label>
-          </div>
+          <h2>Pick a plan. Try it free for 3 days.</h2>
+          <p class="intro">A guided, limited trial. No card needed and no automatic charge. See how it handles inquiries,
+            customer details and handover, then subscribe only when you're ready.</p>
         </div>
 
         <div class="plans">
           <article class="plan" data-plan="starter" data-monthly="2499" data-setup="5000" data-replies="2000">
             <h3>Starter</h3>
-            <p>For one shop or Page that gets the same questions every day.</p>
+            <p>For solo and small businesses that get the same questions every day.</p>
             <div class="price">₱2,499 <small>a month</small></div>
-            <p class="setup">Plus ₱5,000 one-time setup, only if you continue after the trial.</p>
+            <p class="setup">Plus ₱5,000 one-time setup when you continue with the plan.</p>
             <a class="btn" href="#inquire" data-inquire="trial-starter">Start free trial</a>
             <ul>
               <li>Up to 2,000 AI replies a month</li>
-              <li>Answers in 2 places</li>
-              <li>Inquiries by email and in a Google Sheet</li>
+              <li>Website chat and Facebook Messenger*</li>
+              <li>Answers from your own services and prices</li>
+              <li>Takes the customer's name, number and request</li>
+              <li>Email alert when a customer leaves their details</li>
               <li>Passes the customer to your staff when they ask</li>
-              <li>1 update a month to your prices and answers</li>
+              <li>1 update a month to your information</li>
+              <li>Basic monthly monitoring</li>
             </ul>
           </article>
 
           <article class="plan pick" data-plan="growth" data-monthly="4499" data-setup="7500" data-replies="6000">
-            <h3>Growth <span>Our pick for most</span></h3>
-            <p>For busy businesses with bookings, orders and promos that change.</p>
+            <h3>Growth <span>Recommended</span></h3>
+            <p>For growing businesses that want better-sorted leads and regular review.</p>
             <div class="price">₱4,499 <small>a month</small></div>
-            <p class="setup">Plus ₱7,500 one-time setup, only if you continue after the trial.</p>
+            <p class="setup">Plus ₱7,500 one-time setup when you continue with the plan.</p>
             <a class="btn" href="#inquire" data-inquire="trial-growth">Start free trial</a>
             <ul>
               <li>Everything in Starter</li>
               <li>Up to 6,000 AI replies a month</li>
-              <li>Answers in 4 places</li>
-              <li>4 updates a month</li>
-              <li>We read the chats monthly and improve the answers</li>
+              <li>Your own questions to qualify each lead</li>
+              <li>Leads scored by how ready they are</li>
+              <li>Up to 4 agreed updates a month</li>
+              <li>Monthly review of the conversations</li>
+              <li>Basic performance report</li>
             </ul>
           </article>
 
           <article class="plan" data-plan="business" data-monthly="8499" data-setup="10000" data-replies="14000">
             <h3>Business</h3>
-            <p>For several branches or Pages, with a team behind them.</p>
+            <p>For larger teams or more complex needs. We plan it with you first.</p>
             <div class="price">₱8,499 <small>a month</small></div>
-            <p class="setup">Plus one-time setup from ₱10,000, only if you continue after the trial.</p>
-            <a class="btn" href="#inquire" data-inquire="trial-business">Start free trial</a>
+            <p class="setup">Plus one-time setup from ₱10,000, quoted after your consultation.</p>
+            <a class="btn" href="https://calendly.com/disenyodigitalsdemo" target="_blank" rel="noopener">Book a
+              consultation</a>
             <ul>
               <li>Everything in Growth</li>
               <li>Up to 14,000 AI replies a month</li>
-              <li>Answers in 8 places</li>
-              <li>Updates whenever you need them</li>
-              <li>Monthly report and priority support</li>
+              <li>Priority support</li>
+              <li>Ongoing improvement of the answers</li>
+              <li>Monthly business review</li>
+              <li>Agreed changes to the setup</li>
             </ul>
           </article>
         </div>
-        <p class="fine">A “place” is one chat link, website or Facebook Page. Need it connected to your booking or
-          inventory system? We build those too, and quote them separately.</p>
+        <p class="fine">*Facebook Messenger starts once Meta approves it. Reply limits are what each plan includes, and
+          anything extra is agreed with you first, so there are no surprise charges. Taxes, custom features and other
+          companies' fees are quoted separately.</p>
       </div>
     </section>
 
@@ -729,21 +689,15 @@
       <div class="wrap">
         <div>
           <h2>You don't need a website.</h2>
-          <p class="intro">Your assistant gets its own link. Put it on your Facebook Page, your Instagram bio or a QR code
-            on the counter.</p>
+          <p class="intro">Your assistant gets its own chat link. Share it on your Facebook Page, or print it as a QR code
+            for the counter.</p>
         </div>
         <ul>
-          <li><strong>Your own chat link</strong><span class="state on">Ready now</span>
-            <p>Share it anywhere. Customers tap it and start chatting, with nothing to install.</p>
-          </li>
-          <li><strong>Your website</strong><span class="state on">Ready now</span>
-            <p>A chat button on every page. We add it for you, or send one line of code.</p>
+          <li><strong>Website chat</strong><span class="state on">Ready now</span>
+            <p>A chat button on your website, or your own chat link if you don't have one. We help you add it.</p>
           </li>
           <li><strong>Facebook Messenger</strong><span class="state">Waiting for Meta's approval</span>
-            <p>Replies inside Messenger, as your Page. Until then, your chat link goes in your Page's automatic reply.</p>
-          </li>
-          <li><strong>Instagram messages</strong><span class="state">Planned</span>
-            <p>For now, the chat link goes in your bio.</p>
+            <p>Replies inside Messenger, as your Page. Until then, your chat link can go in your Page's automatic reply.</p>
           </li>
         </ul>
       </div>
@@ -754,14 +708,15 @@
         <h2>How the free trial works</h2>
         <ol class="steps">
           <li><strong>Tell us about your business</strong>
-            <p>Pick a plan and leave your details in the chat. Our team sends a short form for your services, prices and
+            <p>Pick Starter or Growth and leave your details in the chat. Our team contacts you for your services, prices and
               hours.</p>
           </li>
-          <li><strong>We build it, you test it</strong>
-            <p>You chat with it like a customer would, and we fix the answers until you're happy with them.</p>
+          <li><strong>We set it up</strong>
+            <p>You get a standard version with your own information. The trial starts only when it's ready and you have
+              access.</p>
           </li>
-          <li><strong>It goes live for 3 days</strong>
-            <p>The days count from here. Keep it and we'll send your first payment link, or stop and pay nothing.</p>
+          <li><strong>You try it for 3 days</strong>
+            <p>That's 72 hours, with up to 100 AI replies. Then choose a plan, or stop and pay nothing.</p>
           </li>
         </ol>
       </div>
@@ -791,9 +746,14 @@
             contractors. For clinics, it leaves medical questions to your staff.</p>
         </details>
         <details>
-          <summary>How do I pay, and can I stop?</summary>
-          <p>We send a payment link after your trial, then each month or year. Monthly plans can stop anytime: it stays on
-            until the end of the month you paid for.</p>
+          <summary>What happens when the trial ends?</summary>
+          <p>Nothing is charged. If you'd like to continue, you choose a plan and agree to the terms. The setup fee is paid
+            in two halves: one when you agree, one before your assistant goes live. The monthly fee is paid in advance.</p>
+        </details>
+        <details>
+          <summary>Can I cancel?</summary>
+          <p>Yes. Cancelling stops your next renewal. The notice period is in your service agreement, which you see before
+            you pay.</p>
         </details>
         <details>
           <summary>Who can read my customers' messages?</summary>
@@ -835,18 +795,6 @@
       });
     });
 
-    // Monthly or yearly: the prices, and what the trial button signs up for. Yearly is 10 months' price.
-    function showBilling(yearly) {
-      document.querySelectorAll('.plan').forEach(function (plan) {
-        var amount = Number(plan.dataset.monthly) * (yearly ? 10 : 1);
-        plan.querySelector('.price').innerHTML = '₱' + amount.toLocaleString('en-US') + ' <small>a ' + (yearly ? 'year' : 'month') + '</small>';
-        plan.querySelector('[data-inquire]').dataset.inquire = 'trial-' + plan.dataset.plan + (yearly ? '-yearly' : '');
-      });
-    }
-    document.querySelectorAll('[name=billing]').forEach(function (choice) {
-      choice.addEventListener('change', function () { showBilling(choice.value === 'yearly'); });
-      if (choice.checked) showBilling(choice.value === 'yearly');
-    });
   </script>
   <script src="inquire-widget.js" defer></script>
 </body>

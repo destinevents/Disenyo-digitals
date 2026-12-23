@@ -292,8 +292,8 @@ if (CLIENT_ID === null) {
   begin(OPENING, OPENING_CHIPS);
   // "Start free trial" on the plans page. Taken out of the address, so a reload doesn't repeat it.
   const params = new URLSearchParams(location.search);
-  const start = /^trial-([a-z]+?)(-yearly)?$/.exec(params.get('start') ?? '');
-  const first = start && trialMessage(start[1]!, Boolean(start[2]));
+  const start = /^trial-([a-z]+)$/.exec(params.get('start') ?? '');
+  const first = start && trialMessage(start[1]!);
   if (first) {
     params.delete('start');
     history.replaceState(null, '', `${location.pathname}?${params}`);
