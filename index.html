@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Disenyo Digitals Collective OPC</title>
   <link
-    href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,600;1,300;1,400;1,600&family=DM+Sans:wght@300;400;500&display=swap"
+    href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,600;1,300;1,400;1,600&family=DM+Sans:wght@300;400;500;700&display=swap"
     rel="stylesheet">
   <style>
     :root {
@@ -1823,6 +1823,124 @@
         max-width: calc(100% - 2rem)
       }
     }
+    .nav-links a.hot,
+    .mob-nav a.hot {
+      color: var(--clay2);
+      font-weight: 700
+    }
+
+    /* AI ASSISTANT: the one dark band on the page, so it can't be scrolled past */
+    .aia {
+      background: #2B1C16;
+      color: #EDE8E0;
+      padding: 6rem 3.5rem
+    }
+
+    .aia-in {
+      max-width: 1140px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: 1.15fr .85fr;
+      gap: 4rem;
+      align-items: center
+    }
+
+    .aia h2 {
+      font-family: var(--serif);
+      font-size: clamp(2.7rem, 5.4vw, 4.6rem);
+      font-weight: 400;
+      line-height: 1;
+      font-variant-numeric: lining-nums
+    }
+
+    .aia h2 em {
+      display: block;
+      color: #E3A98F
+    }
+
+    .aia-in>div>p {
+      max-width: 33rem;
+      margin: 1.5rem 0 2rem;
+      font-size: 1.15rem;
+      font-weight: 400;
+      color: #DDD0C4
+    }
+
+    .aia-go {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: .9rem 1.4rem;
+      font-weight: 400
+    }
+
+    .aia-btn {
+      padding: 1.05rem 2rem;
+      border-radius: 999px;
+      background: #F4D9CB;
+      color: #2B1C16;
+      font-size: 1.1rem;
+      font-weight: 500;
+      line-height: 1.2;
+      transition: background .2s
+    }
+
+    .aia-btn:hover {
+      background: #fff
+    }
+
+    .aia-btn:focus-visible {
+      outline: 2px solid #fff;
+      outline-offset: 4px
+    }
+
+    .aia-chat {
+      display: flex;
+      flex-direction: column;
+      gap: .8rem;
+      padding: 1.75rem;
+      border-radius: 24px;
+      background: #F5EFE6;
+      color: #3D281E;
+      font-weight: 400
+    }
+
+    .aia-chat figcaption {
+      margin-bottom: .3rem;
+      font-size: .95rem;
+      color: #6B5648
+    }
+
+    .aia-chat p {
+      max-width: 86%;
+      padding: .75rem 1.05rem;
+      border-radius: 18px;
+      font-size: 1.05rem;
+      line-height: 1.45
+    }
+
+    .aia-them {
+      align-self: flex-end;
+      background: #7A3B52;
+      color: #fff;
+      border-bottom-right-radius: 6px !important
+    }
+
+    .aia-us {
+      background: #fff;
+      border-bottom-left-radius: 6px !important
+    }
+
+    @media (max-width:900px) {
+      .aia {
+        padding: 4rem 1.5rem
+      }
+
+      .aia-in {
+        grid-template-columns: 1fr;
+        gap: 2.5rem
+      }
+    }
   </style>
 </head>
 
@@ -1839,7 +1957,7 @@
       <ul class="nav-links">
         <li><a href="#what">About</a></li>
         <li><a href="#arms">Our Arms</a></li>
-        <li><a href="ai-assistant.html">AI Assistant</a></li>
+        <li><a class="hot" href="ai-assistant.html">AI Assistant</a></li>
         <li><a href="ai-tools.html" target="_blank">AI Tools</a></li>
         <li><a href="https://asyouarebaguio.com/" target="_blank">As You Are</a></li>
         <li><a href="#involved">Get Involved</a></li>
@@ -1855,7 +1973,7 @@
     </div>
   </nav>
   <div class="mob-nav" id="mob">
-    <a href="ai-assistant.html">AI Assistant</a>
+    <a class="hot" href="ai-assistant.html">AI Assistant</a>
     <a href="#what" onclick="this.parentElement.classList.remove('open')">About</a>
     <a href="#arms" onclick="this.parentElement.classList.remove('open')">Our Arms</a>
     <a href="ai-tools.html" target="_blank">AI Tools</a>
@@ -1974,6 +2092,28 @@
     </div>
   </div>
 
+
+  <!-- ═══ AI ASSISTANT ═══ -->
+  <section class="aia" id="ai-assistant">
+    <div class="aia-in">
+      <div>
+        <h2>“HM po?” at 11:48&nbsp;PM. <em>Answered at 11:48&nbsp;PM.</em></h2>
+        <p>An AI assistant that answers your customers day and night in Taglish or English, and sends you their name,
+          number and request. We set it up for you.</p>
+        <div class="aia-go">
+          <a class="aia-btn" href="ai-assistant.html">Try it free for 14 days</a>
+          <span>No card needed. Then from ₱2,499 a month, plus setup.</span>
+        </div>
+      </div>
+      <figure class="aia-chat">
+        <figcaption>A chat with our sample salon</figcaption>
+        <p class="aia-them">HM po rebond? Shoulder length</p>
+        <p class="aia-us">₱2,200 po ang rebond para sa shoulder length 😊 Anong araw at oras ang gusto mo?</p>
+        <p class="aia-them">Saturday 2 PM po sana</p>
+        <p class="aia-us">Noted po! Iko-confirm ng team namin ang slot. Anong pangalan mo?</p>
+      </figure>
+    </div>
+  </section>
 
   <!-- ═══ §2 WHAT IS DISENYO ═══ -->
   <section style="padding:7rem 3.5rem;background:var(--bg)" id="what">
@@ -2107,16 +2247,6 @@
     </div>
   </section>
 
-
-  <!-- ═══ AI ASSISTANT ═══ -->
-  <section style="padding:5.5rem 3.5rem;background:var(--bg4)" id="ai-assistant">
-    <div style="max-width:760px;margin:0 auto;text-align:center">
-      <h2 class="h2">“HM po?” at 11:48 PM.<br><em>Answered at 11:48 PM.</em></h2>
-      <p style="max-width:560px;margin:1.4rem auto 2rem;font-size:1.05rem">An AI assistant that answers your customers day
-        and night in Taglish or English, and sends you their name, number and request. We set it up for you.</p>
-      <a class="btn btn-gold" href="ai-assistant.html">See plans and free trial</a>
-    </div>
-  </section>
 
   <!-- ═══ COMMUNITY & PARTNER LOGOS ═══ -->
   <section style="padding:5rem 3.5rem;background:var(--bg4)" id="partner-logos">

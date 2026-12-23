@@ -97,6 +97,12 @@ describe('The plans page', () => {
     for (const { id } of plans) expect(trialMessage(id, false)).not.toBeNull();
   });
 
+  it('the homepage names the lowest price and the trial length', () => {
+    const home = readFileSync('../index.html', 'utf8');
+    expect(home).toContain(`from ${peso(Math.min(...plans.map((p) => p.monthly)))} a month`);
+    expect(home).toContain(`free for ${TRIAL_DAYS} days`);
+  });
+
   it('the bot quotes the same prices as the page', () => {
     for (const p of plans) {
       const line = knowledge.split('\n').find((l) => l.toLowerCase().startsWith(`| ${p.id} |`));
