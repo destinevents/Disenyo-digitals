@@ -4,8 +4,9 @@
 // RESEND_API_KEY keeps its standard name: the Vercel Resend integration sets it.
 // Missing settings fall back to dev versions, with a warning.
 import { DEFAULT_MODEL, OpenAIAgent } from './agent.js';
-import { createConversation, createInquiryHandler, type HandlerDeps } from './handler.js';
-import { createMessengerHandler } from './messenger.js';
+import { clientBusiness, clientPrompt, clientStore, loadClients, publicProfile, type Client } from './clients.js';
+import { createConversation, createInquiryHandler, type ClientEntry, type HandlerDeps } from './handler.js';
+import { createMessengerHandler, type ClientPage } from './messenger.js';
 import { ConsoleNotifier, MultiNotifier, parseEmailList, ResendEmailNotifier, TelegramNotifier } from './notifier.js';
 import { MemoryStore } from './stores/memoryStore.js';
 import { SupabaseStore } from './stores/supabaseStore.js';
@@ -16,17 +17,36 @@ import { parseAllowedOrigins } from './validate.js';
 /** Sender for alert emails. disenyodigitals.com is verified in the team's Resend account. */
 export const DEFAULT_ALERT_FROM = 'Disenyo AI Inquiries <alerts@disenyodigitals.com>';
 
+// One in-memory store per process in development, so every bot there shares it like the real one.
+let devStore: MemoryStore | undefined;
+
+function storeFromEnv(env: NodeJS.ProcessEnv): LeadStore {
+  if (env.INQUIRY_SUPABASE_URL && env.INQUIRY_SUPABASE_ANON_KEY) {
+    return new SupabaseStore(env.INQUIRY_SUPABASE_URL, env.INQUIRY_SUPABASE_ANON_KEY);
+  }
+  console.warn('[inquiry] INQUIRY_SUPABASE_URL/INQUIRY_SUPABASE_ANON_KEY not set: using the in-memory store. Leads are NOT persisted.');
+  return (devStore ??= new MemoryStore());
+}
+
+/** Google Sheets sync for one sheet, when it and the shared service account are set. */
+function sheetFromEnv(env: NodeJS.ProcessEnv, spreadsheetId: string | undefined, tab: string | undefined): LeadSink | undefined {
+  if (!spreadsheetId || !env.INQUIRY_GOOGLE_SA_EMAIL || !env.INQUIRY_GOOGLE_SA_KEY) return undefined;
+  return new GoogleSheetsLeadSink({
+    spreadsheetId,
+    tab,
+    serviceAccountEmail: env.INQUIRY_GOOGLE_SA_EMAIL,
+    privateKey: parsePrivateKey(env.INQUIRY_GOOGLE_SA_KEY),
+  });
+}
+
+function limitsFromEnv(env: NodeJS.ProcessEnv) {
+  return { allowedOrigins: parseAllowedOrigins(env.INQUIRY_ALLOWED_ORIGINS), ipHashSalt: env.INQUIRY_IP_HASH_SALT ?? '' };
+}
+
 /** The database, AI, alerts and limits, shared by the website chat and Messenger. */
 export function depsFromEnv(env: NodeJS.ProcessEnv = process.env): HandlerDeps {
   const isProduction = env.VERCEL_ENV === 'production';
-
-  let store: LeadStore;
-  if (env.INQUIRY_SUPABASE_URL && env.INQUIRY_SUPABASE_ANON_KEY) {
-    store = new SupabaseStore(env.INQUIRY_SUPABASE_URL, env.INQUIRY_SUPABASE_ANON_KEY);
-  } else {
-    console.warn('[inquiry] INQUIRY_SUPABASE_URL/INQUIRY_SUPABASE_ANON_KEY not set: using the in-memory store. Leads are NOT persisted.');
-    store = new MemoryStore();
-  }
+  const store = storeFromEnv(env);
 
   // Alerts go to every channel that is configured: email, Telegram, or both.
   const channels: Notifier[] = [];
@@ -45,17 +65,6 @@ export function depsFromEnv(env: NodeJS.ProcessEnv = process.env): HandlerDeps {
     notifier = channels.length === 1 ? channels[0]! : new MultiNotifier(channels);
   }
 
-  // Optional: copy every lead into a Google Sheet shared with a service account.
-  let leadSink: LeadSink | undefined;
-  if (env.INQUIRY_SHEETS_ID && env.INQUIRY_GOOGLE_SA_EMAIL && env.INQUIRY_GOOGLE_SA_KEY) {
-    leadSink = new GoogleSheetsLeadSink({
-      spreadsheetId: env.INQUIRY_SHEETS_ID,
-      tab: env.INQUIRY_SHEETS_TAB,
-      serviceAccountEmail: env.INQUIRY_GOOGLE_SA_EMAIL,
-      privateKey: parsePrivateKey(env.INQUIRY_GOOGLE_SA_KEY),
-    });
-  }
-
   if (!env.OPENAI_API_KEY) {
     console.warn('[inquiry] OPENAI_API_KEY not set: every chat will get the "please message us" fallback.');
   }
@@ -67,24 +76,79 @@ export function depsFromEnv(env: NodeJS.ProcessEnv = process.env): HandlerDeps {
   return {
     store,
     notifier,
-    leadSink,
+    // Optional: copy every lead into a Google Sheet shared with a service account.
+    leadSink: sheetFromEnv(env, env.INQUIRY_SHEETS_ID, env.INQUIRY_SHEETS_TAB),
     agent: new OpenAIAgent(undefined, undefined, env.INQUIRY_OPENAI_MODEL || DEFAULT_MODEL),
-    config: {
-      allowedOrigins: parseAllowedOrigins(env.INQUIRY_ALLOWED_ORIGINS),
-      ipHashSalt: env.INQUIRY_IP_HASH_SALT ?? '',
-      alertsReachTeam: channels.length > 0,
-    },
+    config: { ...limitsFromEnv(env), alertsReachTeam: channels.length > 0 },
   };
 }
 
-/** POST /api/inquiry, the website chat. */
-export function handlerFromEnv(env: NodeJS.ProcessEnv = process.env): (request: Request) => Promise<Response> {
-  return createInquiryHandler(depsFromEnv(env));
+type ClientSetting = 'ALERT_EMAIL_TO' | 'SHEETS_ID' | 'SHEETS_TAB' | 'MESSENGER_PAGE_ID' | 'MESSENGER_PAGE_TOKEN';
+
+/** "ganda-salon" + SHEETS_ID → INQUIRY_CLIENT_GANDA_SALON_SHEETS_ID */
+export function clientEnvName(id: string, setting: ClientSetting): string {
+  return `INQUIRY_CLIENT_${id.toUpperCase().replace(/-/g, '_')}_${setting}`;
 }
 
 /**
- * /api/messenger, the Facebook Page webhook. `defer` keeps the reply running after Meta gets its
- * quick answer (Vercel waitUntil).
+ * The same for one client: its own alert address and sheet, and never Disenyo's when they aren't
+ * set. Demos alert nobody and copy nothing.
+ */
+export function clientDepsFromEnv(client: Client, env: NodeJS.ProcessEnv = process.env): HandlerDeps {
+  const { name, demo } = client.config;
+  const setting = (key: ClientSetting) => (demo ? undefined : env[clientEnvName(client.id, key)]);
+  const emailTo = parseEmailList(setting('ALERT_EMAIL_TO'));
+  const canEmail = Boolean(env.RESEND_API_KEY && emailTo.length);
+  // Quotes keep a name with a comma or "&" valid as an email sender name.
+  const from = `"${name.replace(/["\\]/g, '')} AI" <alerts@disenyodigitals.com>`;
+  const footer = `Sent by the AI assistant of ${name}, run by Disenyo Digitals.\nTo delete a customer's data, forward the request to info@destinevents.biz.`;
+  return {
+    business: clientBusiness(client),
+    store: clientStore(storeFromEnv(env), { id: client.id, name }),
+    notifier: canEmail ? new ResendEmailNotifier(env.RESEND_API_KEY!, from, emailTo, undefined, footer) : new ConsoleNotifier(),
+    leadSink: sheetFromEnv(env, setting('SHEETS_ID'), setting('SHEETS_TAB')),
+    agent: new OpenAIAgent(undefined, clientPrompt(client), env.INQUIRY_OPENAI_MODEL || DEFAULT_MODEL, `client-${client.id}`),
+    config: { ...limitsFromEnv(env), alertsReachTeam: canEmail },
+  };
+}
+
+/** Finds a client's bot by id. Each is set up on first use, so unused clients cost nothing. */
+function clientFinder(env: NodeJS.ProcessEnv): (id: string) => ClientEntry | null {
+  const clients = loadClients();
+  const ready = new Map<string, ClientEntry>();
+  return (id) => {
+    const client = clients.get(id);
+    if (!client) return null;
+    let entry = ready.get(id);
+    if (!entry) {
+      entry = { conversation: createConversation(clientDepsFromEnv(client, env)), profile: publicProfile(client) };
+      ready.set(id, entry);
+    }
+    return entry;
+  };
+}
+
+/** /api/inquiry, the website chat: Disenyo's, and each client's. */
+export function handlerFromEnv(env: NodeJS.ProcessEnv = process.env): (request: Request) => Promise<Response> {
+  return createInquiryHandler(depsFromEnv(env), clientFinder(env));
+}
+
+/** The Facebook Pages of clients that have one set up. */
+function clientPages(env: NodeJS.ProcessEnv): Map<string, ClientPage> {
+  const pages = new Map<string, ClientPage>();
+  for (const client of loadClients().values()) {
+    const pageId = env[clientEnvName(client.id, 'MESSENGER_PAGE_ID')];
+    const pageAccessToken = env[clientEnvName(client.id, 'MESSENGER_PAGE_TOKEN')];
+    if (!pageId || !pageAccessToken) continue;
+    const deps = clientDepsFromEnv(client, env);
+    pages.set(pageId, { conversation: createConversation(deps), business: deps.business!, pageAccessToken });
+  }
+  return pages;
+}
+
+/**
+ * /api/messenger, the webhook for Disenyo's Facebook Page and each client's. `defer` keeps the
+ * reply running after Meta gets its quick answer (Vercel waitUntil).
  */
 export function messengerHandlerFromEnv(
   env: NodeJS.ProcessEnv = process.env,
@@ -94,6 +158,7 @@ export function messengerHandlerFromEnv(
   if (missing.length) console.warn(`[messenger] ${missing.join(', ')} not set: Messenger messages are refused.`);
   return createMessengerHandler({
     conversation: createConversation(depsFromEnv(env)),
+    pages: clientPages(env),
     defer,
     config: {
       pageAccessToken: env.INQUIRY_MESSENGER_PAGE_TOKEN ?? '',

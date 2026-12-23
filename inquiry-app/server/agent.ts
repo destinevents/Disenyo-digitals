@@ -144,6 +144,8 @@ export class OpenAIAgent implements Agent {
     client?: OpenAI,
     prompt: { rules: string; knowledge: string } = loadPromptFiles(),
     private readonly model: string = DEFAULT_MODEL,
+    /** Groups requests with the same instructions, so OpenAI's cache is hit more often. */
+    private readonly cacheKey: string = 'disenyo-inquiry',
   ) {
     this.client = client;
     this.systemPrompt = buildSystemPrompt(prompt.rules, prompt.knowledge);
@@ -187,7 +189,7 @@ export class OpenAIAgent implements Agent {
           max_output_tokens: MAX_TOKENS,
           // Prospects' messages stay in our own database only, not stored at OpenAI for 30 days.
           store: false,
-          prompt_cache_key: 'disenyo-inquiry',
+          prompt_cache_key: this.cacheKey,
         },
         { signal: controller.signal },
       );

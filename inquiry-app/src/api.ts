@@ -32,8 +32,8 @@ export function isDialLink(url: string): boolean {
   return url.startsWith('tel:') || url.startsWith('viber:');
 }
 
-function allowed(parsed: URL): boolean {
-  if (parsed.protocol === 'https:') return LINK_HOSTS.includes(parsed.hostname);
+function allowed(parsed: URL, extraHosts: string[]): boolean {
+  if (parsed.protocol === 'https:') return LINK_HOSTS.includes(parsed.hostname) || extraHosts.includes(parsed.hostname);
   if (parsed.protocol === 'tel:') return /^\+?[0-9]{7,15}$/.test(parsed.pathname);
   if (parsed.protocol === 'viber:') return parsed.hostname === 'chat';
   return false;
@@ -47,8 +47,11 @@ function parsePicker(raw: unknown): { prompt: string; options: string[] } | unde
   return list.length ? { prompt: prompt.slice(0, 80), options: list } : undefined;
 }
 
-/** Keeps only links to the allowed sites (and phone/Viber links), with a short plain-text label. */
-export function safeLinks(raw: unknown): ChatLink[] {
+/**
+ * Keeps only links to the allowed sites (and phone/Viber links), with a short plain-text label.
+ * extraHosts: a client's own booking or menu site.
+ */
+export function safeLinks(raw: unknown, extraHosts: string[] = []): ChatLink[] {
   if (!Array.isArray(raw)) return [];
   const out: ChatLink[] = [];
   for (const item of raw) {
@@ -61,7 +64,7 @@ export function safeLinks(raw: unknown): ChatLink[] {
     } catch {
       continue;
     }
-    if (!allowed(parsed)) continue;
+    if (!allowed(parsed, extraHosts)) continue;
     out.push({ label: label.slice(0, 60), url: parsed.href });
   }
   return out.slice(0, 6);
@@ -69,18 +72,43 @@ export function safeLinks(raw: unknown): ChatLink[] {
 
 export type SendResult = { ok: true; data: ReplyPayload } | { ok: false; message: string };
 
-function parseFollowUp(raw: unknown): { reply: string; links: ChatLink[] } | undefined {
+function parseFollowUp(raw: unknown, extraHosts: string[]): { reply: string; links: ChatLink[] } | undefined {
   if (!raw || typeof raw !== 'object') return undefined;
   const { reply, links } = raw as Record<string, unknown>;
-  return typeof reply === 'string' && reply ? { reply, links: safeLinks(links) } : undefined;
+  return typeof reply === 'string' && reply ? { reply, links: safeLinks(links, extraHosts) } : undefined;
 }
 
-export const FALLBACK = 'Sorry, the assistant is unavailable right now. Please message us at info@destinevents.biz';
+const EMAIL = 'info@destinevents.biz';
+const fallback = (email: string) => `Sorry, the assistant is unavailable right now. Please message us at ${email}`;
+export const FALLBACK = fallback(EMAIL);
 
-export function errorMessage(status: number, serverMessage: unknown): string {
+export function errorMessage(status: number, serverMessage: unknown, email = EMAIL): string {
   if (status === 400) return 'Please type a shorter message.';
-  if (status === 429) return 'You have reached the chat limit. Please message us at info@destinevents.biz';
-  return typeof serverMessage === 'string' && serverMessage ? `Sorry, something went wrong. ${serverMessage}` : FALLBACK;
+  if (status === 429) return `You have reached the chat limit. Please message us at ${email}`;
+  return typeof serverMessage === 'string' && serverMessage ? `Sorry, something went wrong. ${serverMessage}` : fallback(email);
+}
+
+/** How a client's chat page looks (server/clients.ts, PublicProfile). */
+export interface Profile {
+  name: string;
+  tagline: string;
+  color: string;
+  opening: string;
+  buttons: string[];
+  disclosure: string;
+  email: string;
+  demo: boolean;
+  linkHosts: string[];
+}
+
+/** Null when there is no such client, or it can't be loaded. */
+export async function loadProfile(client: string, fetchImpl: typeof fetch = fetch): Promise<Profile | null> {
+  try {
+    const response = await fetchImpl(`/api/inquiry?client=${encodeURIComponent(client)}`);
+    return response.ok ? ((await response.json()) as Profile) : null;
+  } catch {
+    return null;
+  }
 }
 
 export async function sendMessage(
@@ -88,16 +116,19 @@ export async function sendMessage(
   message: string,
   source: Source,
   fetchImpl: typeof fetch = fetch,
+  client?: { id: string; profile: Profile },
 ): Promise<SendResult> {
+  const email = client?.profile.email ?? EMAIL;
+  const hosts = client?.profile.linkHosts ?? [];
   let response: Response;
   try {
     response = await fetchImpl('/api/inquiry', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ sessionId, message, source }),
+      body: JSON.stringify({ sessionId, message, source, client: client?.id }),
     });
   } catch {
-    return { ok: false, message: FALLBACK };
+    return { ok: false, message: fallback(email) };
   }
 
   let body: Record<string, unknown> = {};
@@ -108,7 +139,7 @@ export async function sendMessage(
   }
 
   if (!response.ok || typeof body.reply !== 'string') {
-    return { ok: false, message: errorMessage(response.status, body.message) };
+    return { ok: false, message: errorMessage(response.status, body.message, email) };
   }
 
   return {
@@ -117,8 +148,8 @@ export async function sendMessage(
       reply: body.reply,
       quickReplies: Array.isArray(body.quickReplies) ? body.quickReplies.filter((q): q is string => typeof q === 'string') : [],
       stage: (body.stage as Stage) ?? 'browsing',
-      links: safeLinks(body.links),
-      followUp: parseFollowUp(body.followUp),
+      links: safeLinks(body.links, hosts),
+      followUp: parseFollowUp(body.followUp, hosts),
       consentNotice: typeof body.consentNotice === 'string' ? body.consentNotice : undefined,
       businessPicker: parsePicker(body.businessPicker),
     },

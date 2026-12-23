@@ -32,7 +32,8 @@ function devApi(): Plugin {
           }
           headers.set('x-forwarded-for', req.socket.remoteAddress ?? '127.0.0.1');
 
-          const request = new Request(`http://${req.headers.host}/api/inquiry`, {
+          const query = (req.url ?? '').split('?')[1];
+          const request = new Request(`http://${req.headers.host}/api/inquiry${query ? `?${query}` : ''}`, {
             method: req.method,
             headers,
             body: req.method === 'POST' ? Buffer.concat(chunks) : undefined,

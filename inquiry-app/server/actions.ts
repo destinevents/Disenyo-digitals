@@ -132,6 +132,11 @@ export function matchQuickIntent(message: string): QuickIntent | null {
   return null;
 }
 
+/** "Talk to a person", in any of its forms. Client bots use only this one (server/clients.ts). */
+export function matchPerson(message: string): boolean {
+  return PERSON.some((p) => p.test(message));
+}
+
 /** The demo closest to a business type, from the dropdown or typed under "Others". */
 export function demoForBusiness(business: string): ChatLink {
   const b = business.toLowerCase();
@@ -229,7 +234,7 @@ export function linksForFlags(flags: { wantsDemo: boolean; requestedHuman: boole
 }
 
 // Model-suggested buttons that ask for contact details: server/contact.ts asks for those itself.
-const CONTACT_CHIP = /\b(business name|name|contact|number|mobile|phone|email|e-mail|details)\b/i;
+export const CONTACT_CHIP =/\b(business name|name|contact|number|mobile|phone|email|e-mail|details)\b/i;
 
 // Order used to fill the buttons after an AI reply: booking and a person stay one tap away.
 const FILL_ORDER = [CHIP_WATCH_DEMO, CHIP_GET_QUOTE, CHIP_BOOK_CALL, CHIP_TALK_TO_PERSON, CHIP_BROWSE_DEMOS];

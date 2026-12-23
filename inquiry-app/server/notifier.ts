@@ -79,6 +79,9 @@ export class TelegramNotifier implements Notifier {
   }
 }
 
+const DISENYO_FOOTER =
+  'Sent by the "Inquire with AI" assistant on disenyodigitals.com.\nThe full conversation is in inquiry_leads in the HQ Supabase project.';
+
 const EMAIL_LIKE = /^[^\s@<>",;]+@[^\s@<>",;]+\.[^\s@<>",;]+$/;
 
 /** One-line email subject: the alert's first line plus who it is about. */
@@ -101,6 +104,8 @@ export class ResendEmailNotifier implements Notifier {
     private readonly from: string,
     private readonly to: string[],
     private readonly fetchImpl: FetchLike = fetch,
+    /** Closing lines: where the message comes from and where the full chat is. */
+    private readonly footer = DISENYO_FOOTER,
   ) {}
 
   async send(alert: Alert): Promise<void> {
@@ -109,7 +114,7 @@ export class ResendEmailNotifier implements Notifier {
       from: this.from,
       to: this.to,
       subject: alertSubject(alert),
-      text: `${formatAlert(alert)}\n\n--\nSent by the "Inquire with AI" assistant on disenyodigitals.com.\nThe full conversation is in inquiry_leads in the HQ Supabase project.`,
+      text: `${formatAlert(alert)}\n\n--\n${this.footer}`,
     };
     if (replyTo && EMAIL_LIKE.test(replyTo)) body.reply_to = replyTo;
 

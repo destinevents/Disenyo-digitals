@@ -1,5 +1,5 @@
 // Which language a fixed (non-AI) reply should use: Taglish for any Tagalog, pure English otherwise.
-// The AI follows the same rule from prompts/system.md.
+// The AI follows the same rule from prompts/system.md and prompts/client.md.
 import { BUSINESS_PREFIX, matchQuickIntent } from './actions.js';
 
 // Common Tagalog words. "may" is left out: it is also English, and a name.
@@ -10,17 +10,17 @@ export function isTagalog(text: string): boolean {
   return TAGALOG.test(text);
 }
 
-/** Says nothing about the language: a button, the business dropdown, or a number. */
-function isNeutral(text: string): boolean {
-  return !/\p{L}/u.test(text) || text.startsWith(BUSINESS_PREFIX) || matchQuickIntent(text) !== null;
-}
+const isDisenyoButton = (text: string) => text.startsWith(BUSINESS_PREFIX) || matchQuickIntent(text) !== null;
 
-/** The language of the person's latest real message (oldest first). English with nothing to go on. */
-export function speaksTagalog(userTexts: string[]): boolean {
+/**
+ * The language of the person's latest real message (oldest first). Tapped buttons and bare numbers
+ * say nothing about it. English with nothing to go on.
+ */
+export function speaksTagalog(userTexts: string[], isButton: (text: string) => boolean = isDisenyoButton): boolean {
   for (let i = userTexts.length - 1; i >= 0; i--) {
     const text = userTexts[i]!.trim();
     if (isTagalog(text)) return true;
-    if (!isNeutral(text)) return false;
+    if (/\p{L}/u.test(text) && !isButton(text)) return false;
   }
   return false;
 }

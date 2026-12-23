@@ -6,7 +6,11 @@
 // acknowledges straight away and finishes the reply in the background (Vercel's waitUntil).
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import type { ChatLink } from './actions.js';
-import { CONSENT_NOTICE, type Conversation, type InquiryResponse } from './handler.js';
+import type { Business } from './business.js';
+import { DISENYO } from './disenyo.js';
+import type { Conversation, InquiryResponse } from './handler.js';
+
+export { LIMIT_REPLY, UNAVAILABLE_REPLY } from './disenyo.js';
 
 type FetchLike = typeof fetch;
 
@@ -34,9 +38,6 @@ const TITLE_MAX = 20;
 const QUICK_REPLIES_MAX = 13;
 
 export const ONLY_TEXT_REPLY = "Sorry, I can only read text messages for now. Please type your question and I'll help.";
-export const UNAVAILABLE_REPLY = "Sorry, I couldn't answer just now. A Disenyo team member will reply to you here soon.";
-export const LIMIT_REPLY = 'Thanks for all your questions! A Disenyo team member will continue with you here in Messenger.';
-
 export interface MessengerConfig {
   pageAccessToken: string;
   appSecret: string;
@@ -46,8 +47,18 @@ export interface MessengerConfig {
   graphVersion?: string;
 }
 
-export interface MessengerDeps {
+/** A client's Facebook Page: who answers there, and the token to reply with. */
+export interface ClientPage {
   conversation: Conversation;
+  business: Business;
+  pageAccessToken: string;
+}
+
+export interface MessengerDeps {
+  /** Disenyo's own Page: every Page that isn't in `pages`. */
+  conversation: Conversation;
+  /** Client Pages by Facebook Page id. */
+  pages?: Map<string, ClientPage>;
   config: MessengerConfig;
   fetchImpl?: FetchLike;
   /** Keeps work running after the response is sent (Vercel waitUntil). Tests pass their own. */
@@ -144,7 +155,7 @@ export function toMessengerMessages(body: InquiryResponse): MessengerMessage[] {
   if (body.intro) messages.push({ text: body.intro });
   if (body.reply) messages.push(...bubble(body.reply, body.links ?? [], 'More options:'));
   if (body.followUp) messages.push(...bubble(body.followUp.reply, body.followUp.links, 'More options:'));
-  if (body.consentNotice) messages.push({ text: CONSENT_NOTICE });
+  if (body.consentNotice) messages.push({ text: body.consentNotice });
 
   let chips = body.quickReplies.map((q) => ({ title: q, payload: q }));
   if (body.businessPicker) {
@@ -165,7 +176,8 @@ interface MessagingEvent {
 
 /** The webhook for the Disenyo Facebook Page: GET to verify, POST for incoming messages. */
 export function createMessengerHandler(deps: MessengerDeps): (request: Request) => Promise<Response> {
-  const { conversation, config } = deps;
+  const { config } = deps;
+  const ownPage: ClientPage = { conversation: deps.conversation, business: DISENYO, pageAccessToken: config.pageAccessToken };
   const fetchImpl = deps.fetchImpl ?? fetch;
   const log = deps.log ?? console;
   const defer = deps.defer ?? ((work: Promise<unknown>) => void work);
@@ -173,8 +185,8 @@ export function createMessengerHandler(deps: MessengerDeps): (request: Request) 
   // Meta may deliver the same message twice; remember recent message ids (per instance).
   const seen = new Set<string>();
 
-  async function send(recipient: string, payload: Record<string, unknown>): Promise<void> {
-    const url = `https://graph.facebook.com/${version}/me/messages?access_token=${encodeURIComponent(config.pageAccessToken)}`;
+  async function send(page: ClientPage, recipient: string, payload: Record<string, unknown>): Promise<void> {
+    const url = `https://graph.facebook.com/${version}/me/messages?access_token=${encodeURIComponent(page.pageAccessToken)}`;
     const response = await fetchImpl(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -192,8 +204,8 @@ export function createMessengerHandler(deps: MessengerDeps): (request: Request) 
    * The person's Facebook name (User Profile API, with the Page token), or null when Facebook
    * won't share it, for example before Meta approves the app for the public.
    */
-  async function lookupName(psid: string): Promise<string | null> {
-    const url = `https://graph.facebook.com/${version}/${encodeURIComponent(psid)}?fields=first_name%2Clast_name&access_token=${encodeURIComponent(config.pageAccessToken)}`;
+  async function lookupName(page: ClientPage, psid: string): Promise<string | null> {
+    const url = `https://graph.facebook.com/${version}/${encodeURIComponent(psid)}?fields=first_name%2Clast_name&access_token=${encodeURIComponent(page.pageAccessToken)}`;
     try {
       const response = await fetchImpl(url, { signal: AbortSignal.timeout(NAME_LOOKUP_TIMEOUT_MS) });
       if (!response.ok) {
@@ -211,35 +223,35 @@ export function createMessengerHandler(deps: MessengerDeps): (request: Request) 
     }
   }
 
-  async function sendMessages(recipient: string, messages: MessengerMessage[]): Promise<void> {
-    for (const message of messages) await send(recipient, { messaging_type: 'RESPONSE', message });
+  async function sendMessages(page: ClientPage, recipient: string, messages: MessengerMessage[]): Promise<void> {
+    for (const message of messages) await send(page, recipient, { messaging_type: 'RESPONSE', message });
   }
 
-  async function handleEvent(psid: string, text: string | null): Promise<void> {
+  async function handleEvent(page: ClientPage, psid: string, text: string | null): Promise<void> {
     try {
       if (text === null) {
-        await sendMessages(psid, [{ text: ONLY_TEXT_REPLY }]);
+        await sendMessages(page, psid, [{ text: ONLY_TEXT_REPLY }]);
         return;
       }
       // Show "typing…" while the reply is prepared, in parallel so it adds no time.
-      const typing = send(psid, { sender_action: 'typing_on' }).catch(() => undefined);
-      const result = await conversation.reply({
+      const typing = send(page, psid, { sender_action: 'typing_on' }).catch(() => undefined);
+      const result = await page.conversation.reply({
         sessionId: sessionIdForSender(psid, config.salt),
         message: text.trim().slice(0, 2000),
         source: 'messenger',
         rateKey: `messenger:${psid}`,
         channel: 'messenger',
-        lookupName: () => lookupName(psid),
+        lookupName: () => lookupName(page, psid),
       });
       await typing;
       if ('paused' in result) {
-        await send(psid, { sender_action: 'typing_off' }).catch(() => undefined);
+        await send(page, psid, { sender_action: 'typing_off' }).catch(() => undefined);
         return;
       }
       if (result.status === 200) {
-        await sendMessages(psid, toMessengerMessages(result.body));
+        await sendMessages(page, psid, toMessengerMessages(result.body));
       } else {
-        await sendMessages(psid, [{ text: result.status === 429 ? LIMIT_REPLY : UNAVAILABLE_REPLY }]);
+        await sendMessages(page, psid, [{ text: result.status === 429 ? page.business.texts.limit : page.business.texts.unavailable }]);
       }
     } catch (error) {
       log.error('[messenger] could not reply', error);
@@ -262,7 +274,7 @@ export function createMessengerHandler(deps: MessengerDeps): (request: Request) 
       return new Response('Forbidden', { status: 403 });
     }
 
-    let body: { object?: string; entry?: { messaging?: MessagingEvent[] }[] };
+    let body: { object?: string; entry?: { id?: string; messaging?: MessagingEvent[] }[] };
     try {
       body = JSON.parse(raw);
     } catch {
@@ -271,6 +283,7 @@ export function createMessengerHandler(deps: MessengerDeps): (request: Request) 
     if (body.object !== 'page') return new Response('Not found', { status: 404 });
 
     for (const entry of body.entry ?? []) {
+      const page = (entry.id && deps.pages?.get(entry.id)) || ownPage;
       for (const event of entry.messaging ?? []) {
         const psid = event.sender?.id;
         if (!psid) continue;
@@ -303,7 +316,7 @@ export function createMessengerHandler(deps: MessengerDeps): (request: Request) 
         } else {
           continue; // delivery and read receipts, hand-over notices
         }
-        defer(handleEvent(psid, text));
+        defer(handleEvent(page, psid, text));
       }
     }
     return new Response('EVENT_RECEIVED', { status: 200 });

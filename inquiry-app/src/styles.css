@@ -52,6 +52,11 @@ body {
   margin: 0 auto;
 }
 
+/* A client's page shows once its own name and colour are in, so Disenyo's never flash first. */
+:root:not(.ready) .app {
+  visibility: hidden;
+}
+
 /* Header */
 .header {
   display: flex;

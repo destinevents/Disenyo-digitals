@@ -1,10 +1,14 @@
 // Chat page. All message text is rendered with textContent, never as HTML (05_SECURITY.md).
 // Links (brochure, demo videos, Calendly, phone/Viber/WhatsApp/Messenger) are built as <a>
 // elements from an allow-list in api.ts.
-import { CALENDLY_URL, isDialLink, safeLinks, sendMessage, type ChatLink, type Source } from './api';
+import { CALENDLY_URL, isDialLink, loadProfile, safeLinks, sendMessage, type ChatLink, type Profile, type Source } from './api';
 
-const SESSION_KEY = 'disenyo-inquiry:session';
-const TRANSCRIPT_KEY = 'disenyo-inquiry:transcript';
+// ?client=<id>: the same page as a client's bot (clients/README.md). Without it, Disenyo's own.
+const CLIENT_ID = new URLSearchParams(location.search).get('client');
+// Each bot keeps its own chat in the browser.
+const STORAGE = CLIENT_ID === null ? 'disenyo-inquiry' : `disenyo-inquiry:${CLIENT_ID}`;
+const SESSION_KEY = `${STORAGE}:session`;
+const TRANSCRIPT_KEY = `${STORAGE}:transcript`;
 const SOURCES: Source[] = ['heyzine', 'link', 'qr', 'website'];
 
 const OPENING =
@@ -66,6 +70,7 @@ const sessionId = getSessionId();
 const source = getSource();
 let transcript: Entry[] = [];
 let busy = false;
+let client: { id: string; profile: Profile } | undefined;
 // True after "Others" in the business dropdown: the next typed message is their type of business.
 let typingBusiness = false;
 
@@ -197,7 +202,7 @@ async function submit(text: string): Promise<void> {
   autoGrow();
 
   const typing = showTyping();
-  const result = await sendMessage(sessionId, message, source);
+  const result = await sendMessage(sessionId, message, source, undefined, client);
   typing.remove();
 
   if (result.ok) {
@@ -225,7 +230,7 @@ function restore(): boolean {
     // and re-check any saved links against the allow-list.
     const saved = (parsed as Entry[])
       .filter((e) => !(e.kind === 'notice' && (e.tone as string) === 'saved'))
-      .map((e) => (e.kind === 'assistant' && e.links ? { ...e, links: safeLinks(e.links) } : e));
+      .map((e) => (e.kind === 'assistant' && e.links ? { ...e, links: safeLinks(e.links, client?.profile.linkHosts) } : e));
     transcript = saved;
     writeStorage(TRANSCRIPT_KEY, JSON.stringify(transcript));
     for (const entry of saved) render(entry);
@@ -261,7 +266,46 @@ if (window.self !== window.top) {
   });
 }
 
-if (!restore()) {
-  add({ kind: 'assistant', text: OPENING });
-  setChips(OPENING_CHIPS);
+function begin(opening: string, buttons: string[]): void {
+  if (restore()) return;
+  add({ kind: 'assistant', text: opening });
+  setChips(buttons);
+}
+
+function setText(selector: string, text: string): void {
+  document.querySelector(selector)!.textContent = text;
+}
+
+/** Shows the client's name and colour in place of Disenyo's. */
+function dress(profile: Profile): void {
+  document.title = `Chat with ${profile.name}`;
+  setText('.brand-name', profile.name);
+  setText('.brand-line', profile.tagline);
+  setText('.disclosure', profile.disclosure);
+  const root = document.documentElement.style;
+  for (const name of ['--brown', '--brown-soft', '--tan-ink']) root.setProperty(name, profile.color);
+  document.querySelector('meta[name=theme-color]')?.setAttribute('content', profile.color);
+}
+
+if (CLIENT_ID === null) {
+  document.documentElement.classList.add('ready');
+  begin(OPENING, OPENING_CHIPS);
+} else {
+  setBusy(true);
+  void loadProfile(CLIENT_ID).then((profile) => {
+    if (profile) {
+      client = { id: CLIENT_ID, profile };
+      dress(profile);
+      setBusy(false);
+      begin(profile.opening, profile.buttons);
+    } else {
+      // Never fall back to Disenyo's chat on another business's site. Sending stays off.
+      document.title = 'Chat';
+      setText('.brand-name', 'Chat');
+      setText('.brand-line', '');
+      setText('.disclosure', '');
+      add({ kind: 'notice', text: 'This chat is not available right now.', tone: 'error' }, false);
+    }
+    document.documentElement.classList.add('ready');
+  });
 }

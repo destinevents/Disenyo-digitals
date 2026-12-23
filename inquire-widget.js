@@ -6,6 +6,10 @@
  * file holds no keys and sends no data: it only shows and hides the frame.
  *
  * Use: <script src="inquire-widget.js" defer></script> before </body>.
+ *
+ * On a client's own website, the same button opens that client's bot:
+ * <script src="https://disenyodigitals.com/inquire-widget.js" data-client="ganda-salon"
+ *   data-name="Ganda Salon" data-color="#7a3b52" data-button="Chat with us" defer></script>
  * Any link to "#inquire", or any element with data-inquire, also opens the panel.
  */
 (function () {
@@ -15,8 +19,18 @@
   // ?source=website lets the team see which leads came from the site.
   // A data-chat-url attribute on the script tag overrides it (for testing against a local copy).
   var script = document.currentScript;
+  function option(name) {
+    return (script && script.getAttribute('data-' + name)) || '';
+  }
+  var CLIENT = option('client');
+  // A client's site is another domain, so the chat page comes from where this file came from.
   var CHAT_URL =
-    (script && script.getAttribute('data-chat-url')) || '/inquire/?source=website';
+    option('chat-url') ||
+    (CLIENT
+      ? new URL('/inquire/?source=website&client=' + encodeURIComponent(CLIENT), script.src).href
+      : '/inquire/?source=website');
+  var NAME = option('name') || 'us';
+  var COLOR = /^#[0-9a-f]{6}$/i.test(option('color')) ? option('color') : '#A0664E';
 
   if (window.__disenyoInquire) return;
   window.__disenyoInquire = true;
@@ -51,6 +65,10 @@
     var style = document.createElement('style');
     style.textContent = css;
     document.head.appendChild(style);
+    // Kept out of the CSS text above, so an attribute can't inject styles.
+    function paint(el) {
+      if (CLIENT) el.style.background = COLOR;
+    }
 
     var fab = document.createElement('button');
     fab.type = 'button';
@@ -60,19 +78,22 @@
     fab.setAttribute('aria-controls', 'dq-panel');
     fab.innerHTML =
       '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-5 4v-4H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm4 7a1.25 1.25 0 1 0 0-2.5A1.25 1.25 0 0 0 8 11zm4 0a1.25 1.25 0 1 0 0-2.5A1.25 1.25 0 0 0 12 11zm4 0a1.25 1.25 0 1 0 0-2.5A1.25 1.25 0 0 0 16 11z"/></svg>' +
-      '<span>Inquire with AI</span>';
+      '<span></span>';
+    fab.lastChild.textContent = option('button') || (CLIENT ? 'Chat with us' : 'Inquire with AI');
+    paint(fab);
 
     var panel = document.createElement('div');
     panel.id = 'dq-panel';
     panel.className = 'dq-panel';
     panel.setAttribute('role', 'dialog');
-    panel.setAttribute('aria-label', 'Disenyo AI inquiry assistant');
+    panel.setAttribute('aria-label', CLIENT ? 'Chat with ' + NAME : 'Disenyo AI inquiry assistant');
     panel.hidden = true;
 
     var bar = document.createElement('div');
     bar.className = 'dq-bar';
     var label = document.createElement('span');
-    label.textContent = 'Inquire with Disenyo';
+    label.textContent = CLIENT ? 'Chat with ' + NAME : 'Inquire with Disenyo';
+    paint(bar);
     var close = document.createElement('button');
     close.type = 'button';
     close.className = 'dq-close';
@@ -90,7 +111,7 @@
       if (!frame) {
         frame = document.createElement('iframe');
         frame.className = 'dq-frame';
-        frame.title = 'Chat with Disenyo’s AI assistant';
+        frame.title = CLIENT ? 'Chat with ' + NAME : 'Chat with Disenyo’s AI assistant';
         frame.src = CHAT_URL;
         frame.referrerPolicy = 'strict-origin-when-cross-origin';
         panel.appendChild(frame);

@@ -1,15 +1,30 @@
 // POST /api/inquiry (06_API_SPEC.md). Built from injected parts so it can be tested
 // without OpenAI, Supabase or Telegram.
 import { createHash } from 'node:crypto';
-import { BOOK_CALL_LINK, BUSINESS_TYPES, CHIP_BOOK_CALL, CHIP_TALK_TO_PERSON, CHIP_WATCH_DEMO, linksForFlags, matchQuickIntent, mergeQuickReplies, PHONE_LINK, quickAnswer, type ChatLink } from './actions.js';
+import { BOOK_CALL_LINK, CHIP_BOOK_CALL, CHIP_TALK_TO_PERSON, CHIP_WATCH_DEMO, quickAnswer, type ChatLink } from './actions.js';
 import { AgentUnavailableError } from './agent.js';
 import { decideStage, hasContact, isDeletionRequest, mergeFields, needsAlert } from './readiness.js';
 import type { Agent, AlertKind, ChatMessage, LeadFields, LeadSession, LeadSink, LeadStore, LeadUpdate, Notifier, Source, Stage } from './types.js';
 import { emptyFields } from './types.js';
 import { isOriginAllowed, parseInquiryRequest } from './validate.js';
+import type { Business } from './business.js';
+import type { PublicProfile } from './clients.js';
 import * as contact from './contact.js';
+import { DISENYO } from './disenyo.js';
 import { isTagalog, speaksTagalog } from './language.js';
 import * as questionnaire from './questionnaire.js';
+
+// Disenyo's fixed texts, which used to live here.
+export {
+  AI_INTRO_EN,
+  AI_INTRO_TL,
+  aiIntroFor,
+  BOT_ON_REPLY,
+  CONSENT_NOTICE,
+  DELETION_REPLY,
+  DELETION_REPLY_EMAIL_US,
+  MESSENGER_HANDOFF_REPLY,
+} from './disenyo.js';
 
 export const SESSION_MESSAGE_LIMIT = 20;
 export const IP_HOURLY_LIMIT = 30;
@@ -33,20 +48,6 @@ export function trimMessages(messages: ChatMessage[], max = MESSENGER_KEEP_MESSA
   return marker && !kept.includes(marker) ? [marker, ...kept.slice(1)] : kept;
 }
 
-export const CONTACT_EMAIL = 'info@destinevents.biz';
-
-/** Shown once, before contact details are asked for (05_SECURITY.md, RA 10173). */
-export const CONSENT_NOTICE =
-  'Disenyo Digitals will use your name and contact details only to respond to this inquiry. We keep them for up to 12 months. Reply "delete my data" anytime.';
-
-/** Shown only when the deletion alert really reached the team (email or Telegram). */
-export const DELETION_REPLY =
-  "Noted. We've emailed the Disenyo team to delete your details from this chat. If you'd like a confirmation, email info@destinevents.biz.";
-
-/** Shown when no alert could be delivered: the chat must not claim it told anyone. */
-export const DELETION_REPLY_EMAIL_US =
-  'To have your details deleted, please email info@destinevents.biz and the team will take care of it.';
-
 export interface HandlerConfig {
   allowedOrigins: string[];
   ipHashSalt: string;
@@ -58,6 +59,8 @@ export interface HandlerConfig {
 }
 
 export interface HandlerDeps {
+  /** Who this chat answers for. Disenyo by default; clients come from server/clients.ts. */
+  business?: Business;
   store: LeadStore;
   agent: Agent;
   notifier: Notifier;
@@ -83,8 +86,6 @@ export interface InquiryResponse {
   /** Messenger only: a first bubble in a new chat saying this is Disenyo's AI assistant. */
   intro?: string;
 }
-
-export const BUSINESS_PICKER_PROMPT = 'What type of business is this for?';
 
 function json(status: number, body: unknown, origin: string | null): Response {
   const headers: Record<string, string> = {
@@ -123,24 +124,8 @@ function newSession(sessionId: string): LeadSession {
 /** Messenger: after someone asks for a person, the bot stays quiet this long so staff can reply. */
 export const MESSENGER_HANDOFF_MS = 24 * 60 * 60 * 1000;
 
-export const MESSENGER_HANDOFF_REPLY =
-  "Of course! A Disenyo team member will reply to you right here in Messenger. You can also call or text us at 0906 571 3298.";
-
 /** Messenger: typing exactly "bot on" ends the hand-over, so the bot answers again in that chat. */
 const BOT_ON = /^\s*bot\s+on\s*[.!]*\s*$/i;
-
-export const BOT_ON_REPLY = "Hi, I'm back! 😊 Ask me anything about Disenyo's services.";
-
-/**
- * Messenger has no opening message like the website, so the first reply in a new chat starts with
- * this line: people should know they are talking to an AI.
- */
-export const AI_INTRO_EN = "Hi there! I'm Disenyo's AI assistant 😊";
-export const AI_INTRO_TL = 'Hi hi! Ako ang AI assistant ng Disenyo 😊';
-
-export function aiIntroFor(message: string): string {
-  return isTagalog(message) ? AI_INTRO_TL : AI_INTRO_EN;
-}
 
 /** True when a reply ends with a question, so a second question would mix up the answers. */
 function endsWithQuestion(reply: string): boolean {
@@ -179,6 +164,9 @@ export function createConversation(deps: HandlerDeps): Conversation {
   const now = deps.now ?? (() => new Date());
   const log = deps.log ?? console;
   const { store, agent, notifier, config } = deps;
+  const business = deps.business ?? DISENYO;
+  const { texts, contactEmail } = business;
+  const startTrigger = (message: string) => (business.projectQuestionnaire ? questionnaire.startTrigger(message) : null);
 
   async function save(update: LeadUpdate): Promise<boolean> {
     if (update.source === 'messenger') update = { ...update, messages: trimMessages(update.messages) };
@@ -225,7 +213,7 @@ export function createConversation(deps: HandlerDeps): Conversation {
       session = (await store.getSession(input.sessionId)) ?? newSession(input.sessionId);
     } catch (error) {
       log.error('[inquiry] failed to load session', input.sessionId, error);
-      return { status: 503, body: { error: 'unavailable', message: `Please message us at ${CONTACT_EMAIL}` } };
+      return { status: 503, body: { error: 'unavailable', message: `Please message us at ${contactEmail}` } };
     }
     // Messenger: a new chat starts with the person's Facebook name on the lead. A name they type
     // later still wins (mergeFields), and a refused lookup just leaves the name empty.
@@ -236,7 +224,7 @@ export function createConversation(deps: HandlerDeps): Conversation {
     const result = await respond(input, session);
     // Messenger: the first reply in a new chat says this is Disenyo's AI assistant.
     if (input.channel === 'messenger' && session.messages.length === 0 && result.status === 200 && 'body' in result) {
-      result.body.intro = aiIntroFor(input.message);
+      result.body.intro = business.intro(isTagalog(input.message));
     }
     return result;
   }
@@ -244,7 +232,7 @@ export function createConversation(deps: HandlerDeps): Conversation {
   async function respond(input: ConversationInput, session: LeadSession): Promise<ConversationResult> {
     const { sessionId, message, source } = input;
     const channel = input.channel ?? 'web';
-    const fallback = { error: 'unavailable', message: `Please message us at ${CONTACT_EMAIL}` };
+    const fallback = { error: 'unavailable', message: `Please message us at ${contactEmail}` };
     const ipHash = hashIp(input.rateKey, config.ipHashSalt);
 
     const at = now().toISOString();
@@ -260,9 +248,9 @@ export function createConversation(deps: HandlerDeps): Conversation {
 
     // Messenger: "bot on" switches the bot back on in this chat, even during a hand-over.
     if (channel === 'messenger' && BOT_ON.test(message)) {
-      const assistant: ChatMessage = { role: 'assistant', content: BOT_ON_REPLY, at, resume: true };
+      const assistant: ChatMessage = { role: 'assistant', content: texts.botOn, at, resume: true };
       await save({ ...base, ...keep, messages: [...session.messages, userMessage, assistant] });
-      return { status: 200, body: { reply: BOT_ON_REPLY, quickReplies: [], stage: session.stage } };
+      return { status: 200, body: { reply: texts.botOn, quickReplies: [], stage: session.stage } };
     }
 
     // Messenger: while a team member is handling the chat, just record the message.
@@ -275,7 +263,7 @@ export function createConversation(deps: HandlerDeps): Conversation {
     const counted = channel === 'messenger' ? (m: ChatMessage) => now().getTime() - Date.parse(m.at) < MESSENGER_LIMIT_WINDOW_MS : () => true;
     const userMessages = session.messages.filter((m) => m.role === 'user' && counted(m)).length;
     if (userMessages >= SESSION_MESSAGE_LIMIT) {
-      return { status: 429, body: { error: 'session_limit', message: `Please message us at ${CONTACT_EMAIL}` } };
+      return { status: 429, body: { error: 'session_limit', message: `Please message us at ${contactEmail}` } };
     }
 
     let ipAllowed: boolean;
@@ -286,7 +274,7 @@ export function createConversation(deps: HandlerDeps): Conversation {
       return { status: 503, body: fallback };
     }
     if (!ipAllowed) {
-      return { status: 429, body: { error: 'ip_limit', message: `Please message us at ${CONTACT_EMAIL}` } };
+      return { status: 429, body: { error: 'ip_limit', message: `Please message us at ${contactEmail}` } };
     }
 
     // "Delete my data" is handled in code so it never depends on the model.
@@ -294,14 +282,14 @@ export function createConversation(deps: HandlerDeps): Conversation {
       const update: LeadUpdate = { ...base, ...keep, stage: 'handoff', messages: [...session.messages, userMessage] };
       // Only say the team was told if the alert really went out.
       const delivered = config.alertsReachTeam !== false && (await alertOnce('deletion_request', update, 'data deletion request'));
-      const text = delivered ? DELETION_REPLY : DELETION_REPLY_EMAIL_US;
+      const text = delivered ? texts.deletionTold : texts.deletionEmailUs;
       await save({ ...update, messages: [...update.messages, { role: 'assistant', content: text, at }] });
       return { status: 200, body: { reply: text, quickReplies: [], stage: 'handoff' } };
     }
 
     // Brochure, demo, booking, "talk to a person" and business-type answers get fixed replies with
     // the right links, straight away and without an AI call.
-    const intent = matchQuickIntent(message);
+    const intent = business.matchIntent(message);
 
     // Contact details: the last bot message asked for one (server/contact.ts). When this message is
     // something else instead, keep what they gave and handle the message normally below.
@@ -309,7 +297,7 @@ export function createConversation(deps: HandlerDeps): Conversation {
     let contactPending = false;
     const contactState = contact.activeContact(session.messages);
     if (contactState) {
-      const step = contact.answer(contactState, message, session.fields, intent !== null || questionnaire.startTrigger(message) !== null);
+      const step = contact.answer(contactState, message, session.fields, intent !== null || startTrigger(message) !== null, business.contactFields);
       if (step.kind !== 'leave') return contactStep(step, contactState, { input, session, base, userMessage, at, channel });
       contactPending = step.pending;
       session = { ...session, fields: mergeFields(session.fields, contact.withGiven(step.given)) };
@@ -320,18 +308,19 @@ export function createConversation(deps: HandlerDeps): Conversation {
     // to reach them.
     const mayAskContact =
       !session.messages.some((m) => m.contact) && !questionnaire.askedForContact(session.messages) && !contact.isRefusal(message);
-    const askContact = (fields: LeadFields) =>
-      contact.start(fields, speaksTagalog([...session.messages.filter((m) => m.role === 'user').map((m) => m.content), message]));
+    const userTexts = [...session.messages.filter((m) => m.role === 'user').map((m) => m.content), message];
+    const tagalog = speaksTagalog(userTexts, business.isButton);
+    const askContact = (fields: LeadFields) => contact.start(fields, tagalog, business.contactFields);
     const consentAlreadyShown = session.messages.some((m) => m.consentNotice);
 
     // The project questionnaire: the last bot message asked a question, or this message asks for a quote.
     const form = questionnaire.activeForm(session.messages);
-    const formStart = form ? null : questionnaire.startTrigger(message);
+    const formStart = form ? null : startTrigger(message);
     if (formStart && contactPending && (await tellTeamAboutContact({ ...base, ...keep, messages: session.messages }))) {
       base.alertedAt = base.alertedAt ?? at;
     }
     if (form || formStart) {
-      const usd = questionnaire.prefersUsd([...session.messages.filter((m) => m.role === 'user').map((m) => m.content), message]);
+      const usd = questionnaire.prefersUsd(userTexts);
       const escape = intent === 'person' || intent === 'book_call' || intent === 'demo' || intent === 'browse_demos' || intent === 'brochure';
       const step = form ? questionnaire.answer(form, message, escape) : questionnaire.start(formStart!, usd);
       if (step.kind !== 'exit') return questionnaireStep(step, { input, session, base, userMessage, at, channel });
@@ -346,7 +335,7 @@ export function createConversation(deps: HandlerDeps): Conversation {
         requestedCall: false,
         handoffReason: null,
       });
-      const assistant: ChatMessage = { role: 'assistant', content: MESSENGER_HANDOFF_REPLY, at, handoff: true };
+      const assistant: ChatMessage = { role: 'assistant', content: texts.messengerHandoff, at, handoff: true };
       const update: LeadUpdate = { ...base, ...keep, stage, score, messages: [...session.messages, userMessage, assistant] };
       await save(update);
       // Every hand-over is alerted, even after an earlier alert for this lead: the bot now goes
@@ -354,12 +343,12 @@ export function createConversation(deps: HandlerDeps): Conversation {
       await alertOnce('lead', update, 'asked for a person on Messenger: reply in the Page inbox');
       return {
         status: 200,
-        body: { reply: MESSENGER_HANDOFF_REPLY, quickReplies: [], stage, links: [PHONE_LINK] },
+        body: { reply: texts.messengerHandoff, quickReplies: [], stage, links: business.handoffLinks },
       };
     }
 
     if (intent) {
-      const answer = quickAnswer(intent, message);
+      const answer = business.quickAnswer(intent, message, tagalog);
       const fields = answer.industry ? { ...session.fields, industry: answer.industry } : session.fields;
       const { stage, score } = decideStage(session.stage, fields, {
         stage: 'qualifying',
@@ -391,13 +380,12 @@ export function createConversation(deps: HandlerDeps): Conversation {
       if (contactPending) await tellTeamAboutContact(update);
       const response: InquiryResponse = { reply: answer.reply, quickReplies: asked?.quickReplies ?? answer.quickReplies, stage, links: answer.links };
       if (followUp) response.followUp = followUp;
-      if (showConsent) response.consentNotice = CONSENT_NOTICE;
+      if (showConsent) response.consentNotice = texts.consent;
       return { status: 200, body: response };
     }
 
-    // At least their second message about a service: the contact question follows this reply, so
-    // tell the AI not to end with a question of its own.
-    const contactNext = mayAskContact && Boolean(session.fields.service_type) && !hasContact(session.fields);
+    // When the contact question follows this reply, tell the AI not to end with a question of its own.
+    const contactNext = mayAskContact && business.contactComesNext(session.fields, userTexts.length) && !hasContact(session.fields);
 
     let result;
     try {
@@ -415,10 +403,10 @@ export function createConversation(deps: HandlerDeps): Conversation {
     const fields = mergeFields(session.fields, result.fields);
     const { stage, score } = decideStage(session.stage, fields, result);
 
-    // Ask for contact details once they are interested: the AI says so, or this is at least their
-    // second message about a service (the first one gets the "type of business" dropdown). Not
-    // while the AI is asking something itself, and not when they want a person or have a complaint.
-    const interested = result.askingForContact || Boolean(fields.service_type && (session.fields.service_type || fields.industry));
+    // Ask for contact details once they are interested: the AI says so, or the business's own rule
+    // does. Not while the AI is asking something itself, and not when they want a person or have a
+    // complaint.
+    const interested = result.askingForContact || business.isInterested(session.fields, fields, userTexts.length);
     const handingOff = result.requestedHuman || result.handoffReason !== null;
     const asked =
       interested && mayAskContact && !handingOff && !hasContact(fields) && !endsWithQuestion(result.reply) ? askContact(fields) : null;
@@ -427,7 +415,7 @@ export function createConversation(deps: HandlerDeps): Conversation {
     // Consent is recorded when contact details are given after the notice was shown.
     const consentAt = base.consentAt ?? (consentAlreadyShown && hasContact(fields) ? at : null);
 
-    const links = linksForFlags(result);
+    const links = business.linksForFlags(result);
     const assistantMessage: ChatMessage = { role: 'assistant', content: result.reply, at };
     if (links.length) assistantMessage.links = links;
     if (showConsent) assistantMessage.consentNotice = true;
@@ -457,18 +445,18 @@ export function createConversation(deps: HandlerDeps): Conversation {
       await tellTeamAboutContact(update);
     }
 
-    const response: InquiryResponse = { reply: result.reply, quickReplies: mergeQuickReplies(result.quickReplies), stage };
+    const response: InquiryResponse = { reply: result.reply, quickReplies: business.mergeQuickReplies(result.quickReplies), stage };
     if (links.length) response.links = links;
     if (asked) {
       response.followUp = { reply: asked.reply, links: [] };
       response.quickReplies = asked.quickReplies;
-      if (showConsent) response.consentNotice = CONSENT_NOTICE;
+      if (showConsent) response.consentNotice = texts.consent;
       return { status: 200, body: response };
     }
     // Once they've asked about a service, the page offers a "type of business" dropdown instead of
     // the AI asking for their industry (the dropdown then shows the matching demo and booking).
-    if (fields.service_type && !fields.industry && !result.requestedHuman) response.businessPicker = { prompt: BUSINESS_PICKER_PROMPT, options: [...BUSINESS_TYPES] };
-    if (showConsent) response.consentNotice = CONSENT_NOTICE;
+    if (business.businessPicker && fields.service_type && !fields.industry && !result.requestedHuman) response.businessPicker = business.businessPicker;
+    if (showConsent) response.consentNotice = texts.consent;
     return { status: 200, body: response };
   }
 
@@ -520,9 +508,10 @@ export function createConversation(deps: HandlerDeps): Conversation {
 
     const told = step.pending && (await tellTeamAboutContact(update));
     if (told) update.alertedAt = base.alertedAt ?? at;
-    const reply = contact.closing(fields, told, state.tagalog ?? false, CONTACT_EMAIL);
+    const tagalog = state.tagalog ?? false;
+    const reply = business.demoClosing && hasContact(fields) ? business.demoClosing(tagalog) : contact.closing(fields, told, tagalog, contactEmail);
     await save({ ...update, messages: [...history, { role: 'assistant', content: reply, at }] });
-    return { status: 200, body: { reply, quickReplies: [CHIP_WATCH_DEMO, CHIP_BOOK_CALL, CHIP_TALK_TO_PERSON], stage } };
+    return { status: 200, body: { reply, quickReplies: business.chipsAfterContact, stage } };
   }
 
   async function questionnaireStep(
@@ -547,7 +536,7 @@ export function createConversation(deps: HandlerDeps): Conversation {
       const stage: Stage = session.stage === 'browsing' ? 'qualifying' : session.stage;
       await save({ ...base, stage, score: session.score ?? 2, summary: session.summary, fields: session.fields, messages: [...history, assistant] });
       const body: InquiryResponse = { reply: step.reply, quickReplies: step.quickReplies, stage };
-      if (showConsent) body.consentNotice = CONSENT_NOTICE;
+      if (showConsent) body.consentNotice = texts.consent;
       return { status: 200, body };
     }
 
@@ -593,7 +582,7 @@ export function createConversation(deps: HandlerDeps): Conversation {
       ? channel === 'messenger'
         ? `${thanks} I've sent your answers to the Disenyo team. They'll get back to you here or through the contact you gave. Want to talk sooner? Book a free 30-minute call:`
         : `${thanks} I've sent your answers to the Disenyo team, and they'll get back to you soon. Want to talk sooner? Book a free 30-minute call:`
-      : `${thanks} Please book a free 30-minute call so our team can go over your project with you, or email us at ${CONTACT_EMAIL}:`;
+      : `${thanks} Please book a free 30-minute call so our team can go over your project with you, or email us at ${contactEmail}:`;
     const links = [BOOK_CALL_LINK];
     const assistant: ChatMessage = { role: 'assistant', content: reply, at, links };
     const finalUpdate: LeadUpdate = { ...update, messages: [...history, assistant] };
@@ -618,8 +607,20 @@ export function handedOffRecently(messages: ChatMessage[], now: Date): boolean {
   return false;
 }
 
-/** The website's POST /api/inquiry: origin and input checks, then the shared conversation. */
-export function createInquiryHandler(deps: HandlerDeps): (request: Request) => Promise<Response> {
+/** One client's bot, as the website endpoint uses it. */
+export interface ClientEntry {
+  conversation: Conversation;
+  profile: PublicProfile;
+}
+
+/**
+ * The website's /api/inquiry. POST: origin and input checks, then the shared conversation, for
+ * Disenyo or for the client named in the message. GET ?client=<id>: how that client's page looks.
+ */
+export function createInquiryHandler(
+  deps: HandlerDeps,
+  findClient: (id: string) => ClientEntry | null = () => null,
+): (request: Request) => Promise<Response> {
   const { config } = deps;
   const conversation = createConversation(deps);
 
@@ -641,6 +642,10 @@ export function createInquiryHandler(deps: HandlerDeps): (request: Request) => P
         },
       });
     }
+    if (request.method === 'GET' && new URL(request.url).searchParams.has('client')) {
+      const found = findClient(new URL(request.url).searchParams.get('client')!);
+      return found ? json(200, found.profile, corsOrigin) : json(404, { error: 'unknown_client' }, corsOrigin);
+    }
     if (request.method !== 'POST') return json(405, { error: 'method_not_allowed' }, corsOrigin);
     if (!originOk) return json(403, { error: 'origin_not_allowed' }, null);
 
@@ -652,9 +657,12 @@ export function createInquiryHandler(deps: HandlerDeps): (request: Request) => P
     }
     const parsed = parseInquiryRequest(body);
     if (!parsed.ok) return json(400, { error: parsed.error, message: 'Please type a shorter message.' }, corsOrigin);
-    const { sessionId, message, source } = parsed.value;
+    const { sessionId, message, source, client } = parsed.value;
+    // An unknown client is refused: answering as Disenyo there would mix up the two businesses.
+    const chat = client === undefined ? conversation : findClient(client)?.conversation;
+    if (!chat) return json(404, { error: 'unknown_client', message: 'This chat is not available.' }, corsOrigin);
 
-    const result = await conversation.reply({ sessionId, message, source, rateKey: clientIp(request), channel: 'web' });
+    const result = await chat.reply({ sessionId, message, source, rateKey: clientIp(request), channel: 'web' });
     if ('paused' in result) return json(200, { reply: '', quickReplies: [], stage: 'handoff' }, corsOrigin);
     return json(result.status, result.body, corsOrigin);
   };

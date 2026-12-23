@@ -1,0 +1,27 @@
+{
+  "name": "FULL BUSINESS NAME",
+  "shortName": "SHORT NAME",
+  "type": "KIND OF BUSINESS AND CITY, for example: dental clinic in Baguio City",
+  "tagline": "A FEW WORDS",
+  "demo": false,
+  "color": "#4a2c20",
+  "opening": "Hi hi! I'm SHORT NAME's AI assistant 😊 Ask me about our services, prices and hours!",
+  "buttons": ["Services and prices", "Opening hours"],
+  "nextStep": {
+    "button": "Book an appointment",
+    "goal": "request an appointment",
+    "ask": [
+      "which service they want",
+      "which day and time they prefer"
+    ],
+    "confirmation": "The staff check the schedule and confirm every request by text or call."
+  },
+  "askFor": ["name", "phone"],
+  "contact": {
+    "email": "owner@example.com",
+    "phone": "0917 000 0000",
+    "viber": false
+  },
+  "links": {},
+  "rules": []
+}

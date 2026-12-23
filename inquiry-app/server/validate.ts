@@ -9,13 +9,15 @@ export interface InquiryRequest {
   sessionId: string;
   message: string;
   source: Source;
+  /** The client whose bot this is for. Undefined for Disenyo's own chat. */
+  client?: string;
 }
 
 export type ValidationResult = { ok: true; value: InquiryRequest } | { ok: false; error: string };
 
 export function parseInquiryRequest(body: unknown): ValidationResult {
   if (typeof body !== 'object' || body === null) return { ok: false, error: 'invalid_body' };
-  const { sessionId, message, source } = body as Record<string, unknown>;
+  const { sessionId, message, source, client } = body as Record<string, unknown>;
 
   if (typeof sessionId !== 'string' || !UUID.test(sessionId)) return { ok: false, error: 'invalid_session' };
   if (typeof message !== 'string') return { ok: false, error: 'invalid_message' };
@@ -26,7 +28,7 @@ export function parseInquiryRequest(body: unknown): ValidationResult {
   const parsedSource: Source =
     typeof source === 'string' && (SOURCES as readonly string[]).includes(source) ? (source as Source) : 'link';
 
-  return { ok: true, value: { sessionId: sessionId.toLowerCase(), message: trimmed, source: parsedSource } };
+  return { ok: true, value: { sessionId: sessionId.toLowerCase(), message: trimmed, source: parsedSource, ...(client !== undefined && { client: String(client) }) } };
 }
 
 const LOCAL_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;

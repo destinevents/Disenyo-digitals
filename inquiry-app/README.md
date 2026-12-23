@@ -30,8 +30,12 @@ inquiry-app/
   server/validate.ts         input and origin checks
   server/notifier.ts         email (Resend) and Telegram alerts (console in dev)
   server/stores/             memoryStore (dev/tests), supabaseStore (prod)
-  knowledge/disenyo.md       what the AI knows
-  prompts/system.md          behaviour rules
+  knowledge/disenyo.md       what Disenyo's AI knows
+  prompts/system.md          Disenyo's behaviour rules
+  clients/                   one folder per client business: its settings and what its AI knows
+  prompts/client.md          behaviour rules shared by all client bots
+  server/business.ts         what the shared chat needs to know about a business
+  server/disenyo.ts          Disenyo's fixed texts; server/clients.ts does the same from a client folder
   database/                  021_inquiry_leads.sql + checks, for Gab to run in HQ
   tests/                     Vitest tests + conversation-scripts.md (run by hand)
 ```
@@ -96,6 +100,10 @@ Alerts go to every channel that is set up: email, Telegram, or both. With neithe
 | `INQUIRY_SHEETS_TAB` | Optional. The tab to write to. Default `Leads` |
 | `INQUIRY_GOOGLE_SA_EMAIL` | The service account's email (`…@….iam.gserviceaccount.com`) |
 | `INQUIRY_GOOGLE_SA_KEY` | The service account's `private_key` from its JSON key file (newlines may be written as `\n`) |
+
+## Bots for client businesses
+
+The same chat can answer for other businesses, on their website, by link, or on their Facebook Page. Adding one is adding a folder: see [clients/README.md](clients/README.md). Without `?client=`, everything is Disenyo's own bot, as before.
 
 ## Google Sheets lead sync
 

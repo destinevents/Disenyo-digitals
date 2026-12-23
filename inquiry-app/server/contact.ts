@@ -6,7 +6,7 @@ import { EMAIL, PHONE, splitNameAndBusiness } from './questionnaire.js';
 import { emptyFields, type ChatMessage, type LeadFields } from './types.js';
 
 export type ContactField = 'name' | 'business_name' | 'phone' | 'email';
-const ORDER: ContactField[] = ['name', 'business_name', 'phone', 'email'];
+const DEFAULT_ORDER: ContactField[] = ['name', 'business_name', 'phone', 'email'];
 
 /** Saved on the message that asked, so the next message is read as its answer. */
 export interface ContactState {
@@ -69,8 +69,8 @@ function ask(state: ContactState, fields: LeadFields, lead = ''): Ask {
 }
 
 /** The first question: whichever detail is still missing (Messenger often knows the name already). */
-export function start(fields: LeadFields, tagalog: boolean): Ask {
-  const field = ORDER.find((f) => !fields[f]) ?? 'email';
+export function start(fields: LeadFields, tagalog: boolean, order: ContactField[] = DEFAULT_ORDER): Ask {
+  const field = order.find((f) => !fields[f]) ?? order[order.length - 1]!;
   const state: ContactState = { field };
   if (tagalog) state.tagalog = true;
   const name = field === 'name' ? '' : firstName(fields.name);
@@ -95,7 +95,7 @@ function clean(text: string): string {
 }
 
 /** Reads one answer. `leaves` says the message is a different request (a button, "get a quote"). */
-export function answer(state: ContactState, message: string, fields: LeadFields, leaves: boolean): ContactStep {
+export function answer(state: ContactState, message: string, fields: LeadFields, leaves: boolean, order: ContactField[] = DEFAULT_ORDER): ContactStep {
   const text = message.trim();
   const given: Partial<LeadFields> = {};
   // A phone or email counts wherever they type it, even inside a question.
@@ -125,7 +125,7 @@ export function answer(state: ContactState, message: string, fields: LeadFields,
   };
   const next = (): ContactStep => {
     const known = { ...fields, ...given };
-    const field = ORDER.slice(ORDER.indexOf(state.field) + 1).find((f) => !known[f]);
+    const field = order.slice(order.indexOf(state.field) + 1).find((f) => !known[f]);
     if (!field) return { kind: 'done', given, pending };
     const following: ContactState = { field };
     if (state.tagalog) following.tagalog = true;
