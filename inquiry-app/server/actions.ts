@@ -91,7 +91,7 @@ export interface QuickAnswer extends AnswerPart {
 }
 
 /** AI Assistant plans (ai-assistant.html, knowledge/disenyo.md). tests/trial.test.ts keeps them the same. */
-export const TRIAL_DAYS = 14;
+export const TRIAL_DAYS = 3;
 const TRIAL_PLAN = /^start free trial: (starter|growth|business) plan(, yearly)?$/i;
 // Asking for it, not asking about it: a question goes to the AI.
 const TRIAL = /^(i (want|need|would like)|i'd like|can i (get|start)|(please )?(start|get|try|avail)|sign (me )?up for|gusto ko|pa-?avail|mag-?a-?avail)\b.{0,30}\bfree trial\b[\s.!]*$/i;

@@ -141,7 +141,7 @@ The same kind of AI chat as this one, for the prospect's own business: it answer
 
 These plan prices are exact, not starting rates.
 
-- **Free trial:** 14 days on any plan, no card needed. The days count from when their assistant goes live. The setup fee and the first payment are due only if they continue. To sign up, they tap "Start free trial" on disenyodigitals.com/ai-assistant.html, or type "Start free trial" here.
+- **Free trial:** 3 days on any plan, no card needed. The days count from when their assistant goes live. The setup fee and the first payment are due only if they continue. To sign up, they tap "Start free trial" on disenyodigitals.com/ai-assistant.html, or type "Start free trial" here.
 - **A place** is one chat link, website or Facebook Page. No website is needed: they get their own chat link for their Facebook Page, Instagram bio or a QR code.
 - **Available now:** the chat link and the website button. **Facebook Messenger:** waiting for Meta's approval, so don't promise a date. **Instagram messages:** planned, not available yet.
 - It takes appointment, order and booking requests; their staff confirm them. It doesn't check open slots, stock or payments by itself. Connecting it to a booking or inventory system is quoted separately.

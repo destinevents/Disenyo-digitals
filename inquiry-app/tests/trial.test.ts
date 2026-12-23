@@ -15,7 +15,7 @@ function setup() {
   const alerts: Alert[] = [];
   const agent: Agent = {
     respond: vi.fn(async () => ({
-      reply: 'It is 14 days.', quickReplies: [], fields: emptyFields(), score: 2, summary: 'Asked about the trial.', stage: 'browsing' as const,
+      reply: 'It is 3 days.', quickReplies: [], fields: emptyFields(), score: 2, summary: 'Asked about the trial.', stage: 'browsing' as const,
       requestedHuman: false, requestedCall: false, wantsDemo: false, handoffReason: null, askingForContact: false,
     })),
   };
@@ -101,6 +101,13 @@ describe('The plans page', () => {
     const home = readFileSync('../index.html', 'utf8');
     expect(home).toContain(`from ${peso(Math.min(...plans.map((p) => p.monthly)))} a month`);
     expect(home).toContain(`free for ${TRIAL_DAYS} days`);
+  });
+
+  it('no page still names another trial length', () => {
+    const home = readFileSync('../index.html', 'utf8');
+    const lengths = [...page.matchAll(/\b(\d+) days\b/g), ...home.matchAll(/free for (\d+) days\b/g)].map((m) => Number(m[1]));
+    expect(lengths.length).toBeGreaterThanOrEqual(5);
+    expect([...new Set(lengths)]).toEqual([TRIAL_DAYS]);
   });
 
   it('the bot quotes the same prices as the page', () => {
