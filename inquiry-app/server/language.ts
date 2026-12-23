@@ -10,7 +10,10 @@ export function isTagalog(text: string): boolean {
   return TAGALOG.test(text);
 }
 
-const isDisenyoButton = (text: string) => text.startsWith(BUSINESS_PREFIX) || matchQuickIntent(text) !== null;
+// A function, not a constant: actions.ts and this file use each other.
+function isDisenyoButton(text: string): boolean {
+  return text.startsWith(BUSINESS_PREFIX) || matchQuickIntent(text) !== null;
+}
 
 /**
  * The language of the person's latest real message (oldest first). Tapped buttons and bare numbers

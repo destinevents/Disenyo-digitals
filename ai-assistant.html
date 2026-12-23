@@ -1,0 +1,854 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI Assistant for your business: plans and free trial | Disenyo Digitals</title>
+  <meta name="description"
+    content="An AI assistant that answers your customers day and night in Taglish or English, and sends you their name, number and request. Set up for you. Free for 14 days.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link
+    href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,600;1,400&family=DM+Sans:wght@400;500;700&display=swap"
+    rel="stylesheet">
+  <style>
+    /* Prices here, in knowledge/disenyo.md and the trial buttons are checked against each other by
+       inquiry-app/tests/trial.test.ts. */
+    :root {
+      --linen: #EDE8E0;
+      --paper: #FDFBF8;
+      --ink: #3D281E;
+      --soft: #6B5648;
+      --clay: #A0664E;
+      --clay-deep: #83503C;
+      --night: #2B1C16;
+      --rule: rgba(61, 40, 30, .16);
+      --serif: 'Cormorant Garamond', Georgia, serif;
+      --sans: 'DM Sans', system-ui, sans-serif;
+    }
+
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+      margin: 0
+    }
+
+    html {
+      scroll-behavior: smooth;
+      scroll-padding-top: 90px
+    }
+
+    body {
+      background: var(--linen);
+      color: var(--ink);
+      font: 400 1rem/1.6 var(--sans)
+    }
+
+    a {
+      color: inherit
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--clay);
+      outline-offset: 3px
+    }
+
+    .wrap {
+      width: min(1140px, 100% - 2.5rem);
+      margin-inline: auto
+    }
+
+    h1,
+    h2 {
+      font-family: var(--serif);
+      font-weight: 400;
+      line-height: 1.05;
+      text-wrap: balance
+    }
+
+    h2 {
+      font-size: clamp(2.1rem, 4.4vw, 3.3rem)
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 48px;
+      padding: .7rem 1.5rem;
+      border: 1px solid var(--clay);
+      border-radius: 999px;
+      background: var(--clay);
+      color: #fff;
+      font: 500 1rem/1.2 var(--sans);
+      text-decoration: none;
+      cursor: pointer;
+      transition: background .2s
+    }
+
+    .btn:hover {
+      background: var(--clay-deep)
+    }
+
+    .btn.quiet {
+      background: transparent;
+      color: var(--ink);
+      border-color: var(--rule)
+    }
+
+    .btn.quiet:hover {
+      background: var(--paper)
+    }
+
+    /* Header */
+    .top {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: rgba(248, 245, 240, .96);
+      border-bottom: 1px solid var(--rule)
+    }
+
+    .top .wrap {
+      display: flex;
+      align-items: center;
+      gap: 1.75rem;
+      min-height: 72px
+    }
+
+    .top img {
+      height: 54px;
+      width: auto;
+      display: block;
+      mix-blend-mode: multiply
+    }
+
+    .top nav {
+      display: flex;
+      gap: 1.5rem;
+      margin-left: auto
+    }
+
+    .top nav a {
+      font-size: .95rem;
+      text-decoration: none;
+      padding: .5rem 0
+    }
+
+    .top nav a:hover {
+      color: var(--clay-deep);
+      text-decoration: underline;
+      text-underline-offset: 5px
+    }
+
+    .top .btn {
+      min-height: 42px;
+      padding: .5rem 1.15rem;
+      font-size: .95rem
+    }
+
+    /* Hero */
+    .hero {
+      background: var(--night);
+      color: var(--linen);
+      padding: 4.5rem 0 5rem
+    }
+
+    .hero .wrap {
+      display: grid;
+      grid-template-columns: 1.1fr .9fr;
+      gap: 3.5rem;
+      align-items: center
+    }
+
+    .hero h1 {
+      font-size: clamp(2.9rem, 6.4vw, 5.3rem);
+      line-height: .98;
+      letter-spacing: -.01em
+    }
+
+    .hero h1 time {
+      font-variant-numeric: lining-nums tabular-nums
+    }
+
+    .hero h1 em {
+      display: block;
+      color: #E3A98F
+    }
+
+    .hero p {
+      max-width: 33rem;
+      margin-top: 1.6rem;
+      font-size: 1.12rem;
+      color: #D8CABD
+    }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: .75rem;
+      margin-top: 2rem
+    }
+
+    .hero .quiet {
+      color: var(--linen);
+      border-color: rgba(237, 232, 224, .4)
+    }
+
+    .hero .quiet:hover {
+      background: rgba(237, 232, 224, .1)
+    }
+
+    .hero small {
+      display: block;
+      margin-top: 1rem;
+      font-size: .92rem;
+      color: #BFAE9F
+    }
+
+    .try {
+      width: 100%;
+      max-width: 400px;
+      justify-self: end
+    }
+
+    .try-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      margin-bottom: .75rem;
+      font-size: .95rem
+    }
+
+    .tabs {
+      display: flex;
+      gap: .25rem;
+      padding: .25rem;
+      border: 1px solid rgba(237, 232, 224, .28);
+      border-radius: 999px
+    }
+
+    .tabs button {
+      min-height: 36px;
+      padding: .3rem 1rem;
+      border: 0;
+      border-radius: 999px;
+      background: transparent;
+      color: inherit;
+      font: 500 .92rem var(--sans);
+      cursor: pointer
+    }
+
+    .tabs button[aria-pressed=true] {
+      background: var(--linen);
+      color: var(--night)
+    }
+
+    .hero :focus-visible {
+      outline-color: #E3A98F
+    }
+
+    .try iframe {
+      display: block;
+      width: 100%;
+      height: 560px;
+      border: 0;
+      border-radius: 22px;
+      background: #F5EFE6
+    }
+
+    section {
+      padding: 5.5rem 0
+    }
+
+    .intro {
+      max-width: 38rem;
+      margin-top: 1rem;
+      color: var(--soft);
+      font-size: 1.08rem
+    }
+
+    /* Plans */
+    .plans-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: end;
+      justify-content: space-between;
+      gap: 1.5rem;
+      margin-bottom: 2.25rem
+    }
+
+    .billing {
+      display: flex;
+      gap: .25rem;
+      padding: .25rem;
+      border: 1px solid var(--rule);
+      border-radius: 999px;
+      background: var(--paper)
+    }
+
+    .billing label {
+      position: relative;
+      cursor: pointer
+    }
+
+    .billing input {
+      position: absolute;
+      opacity: 0;
+      inset: 0
+    }
+
+    .billing span {
+      display: block;
+      padding: .55rem 1.15rem;
+      border-radius: 999px;
+      font-weight: 500;
+      font-size: .95rem
+    }
+
+    .billing input:checked+span {
+      background: var(--ink);
+      color: #fff
+    }
+
+    .billing input:focus-visible+span {
+      outline: 2px solid var(--clay);
+      outline-offset: 3px
+    }
+
+    .plans {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      border-radius: 24px;
+      background: var(--paper)
+    }
+
+    .plan {
+      display: flex;
+      flex-direction: column;
+      padding: 2.25rem 2rem 2.25rem
+    }
+
+    .plan+.plan {
+      border-left: 1px solid var(--rule)
+    }
+
+    .plan.pick {
+      background: var(--night);
+      color: var(--linen);
+      border-radius: 24px;
+      margin: -1.1rem 0;
+      padding-block: 3.35rem;
+      border: 0
+    }
+
+    .plan.pick+.plan {
+      border-left: 0
+    }
+
+    .plan h3 {
+      font: 500 1.25rem/1.2 var(--sans);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: .5rem
+    }
+
+    .plan h3 span {
+      font-size: .85rem;
+      color: #E3A98F
+    }
+
+    .plan>p {
+      margin-top: .4rem;
+      color: var(--soft);
+      min-height: 3.2em
+    }
+
+    .pick>p {
+      color: #CDBCAE
+    }
+
+    .price {
+      margin-top: 1.1rem;
+      font-family: var(--serif);
+      font-size: 3.3rem;
+      font-weight: 600;
+      line-height: 1;
+      font-variant-numeric: lining-nums
+    }
+
+    .price small {
+      font: 400 1rem var(--sans)
+    }
+
+    .plan .setup {
+      margin-top: .7rem;
+      min-height: 4.8em;
+      font-size: .93rem
+    }
+
+    .plan .btn {
+      width: 100%;
+      margin: 1.25rem 0 1.5rem
+    }
+
+    .plan ul,
+    .where ul {
+      list-style: none;
+      padding: 0;
+      display: grid;
+      gap: .7rem
+    }
+
+    .plan li {
+      padding-left: 1.6rem;
+      position: relative
+    }
+
+    .plan li::before {
+      content: '';
+      position: absolute;
+      left: 0;
+      top: .5em;
+      width: .8rem;
+      height: .4rem;
+      border: solid var(--clay);
+      border-width: 0 0 2px 2px;
+      transform: rotate(-45deg)
+    }
+
+    .pick li::before {
+      border-color: #E3A98F
+    }
+
+    .fine {
+      margin-top: 2.2rem;
+      font-size: .95rem;
+      color: var(--soft)
+    }
+
+    /* Where it answers */
+    .where {
+      background: var(--paper)
+    }
+
+    .where .wrap {
+      display: grid;
+      grid-template-columns: 1fr 1.2fr;
+      gap: 3.5rem
+    }
+
+    .where li {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: .1rem 1rem;
+      padding-bottom: 1rem;
+      border-bottom: 1px solid var(--rule)
+    }
+
+    .where li p {
+      grid-column: 1/-1;
+      color: var(--soft)
+    }
+
+    .where li:last-child {
+      border: 0;
+      padding-bottom: 0
+    }
+
+    .state {
+      font-size: .92rem;
+      font-weight: 500;
+      color: var(--soft)
+    }
+
+    .state.on {
+      color: #35603A
+    }
+
+    /* The trial, in order */
+    .steps {
+      counter-reset: step;
+      list-style: none;
+      padding: 0;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 2.5rem;
+      margin-top: 2.75rem
+    }
+
+    .steps li {
+      counter-increment: step
+    }
+
+    .steps li::before {
+      content: counter(step);
+      display: block;
+      font: 400 3.2rem/1 var(--serif);
+      font-variant-numeric: lining-nums;
+      color: var(--clay)
+    }
+
+    .steps strong {
+      display: block;
+      margin: .5rem 0 .25rem;
+      font-size: 1.12rem;
+      font-weight: 500
+    }
+
+    .steps p {
+      color: var(--soft)
+    }
+
+    /* Questions */
+    .faq {
+      background: var(--paper)
+    }
+
+    .faq .wrap {
+      max-width: 800px
+    }
+
+    .faq h2 {
+      margin-bottom: 1.5rem
+    }
+
+    details {
+      border-bottom: 1px solid var(--rule)
+    }
+
+    summary {
+      padding: 1.15rem 0;
+      font-weight: 500;
+      font-size: 1.08rem;
+      cursor: pointer
+    }
+
+    details p {
+      padding: 0 0 1.25rem;
+      max-width: 62ch;
+      color: var(--soft)
+    }
+
+    .last {
+      text-align: center
+    }
+
+    .last .actions {
+      justify-content: center
+    }
+
+    footer {
+      padding: 2rem 0 6rem;
+      border-top: 1px solid var(--rule);
+      font-size: .93rem;
+      color: var(--soft)
+    }
+
+    footer .wrap {
+      display: flex;
+      flex-wrap: wrap;
+      gap: .5rem 1.75rem
+    }
+
+    footer span {
+      margin-right: auto
+    }
+
+    @media (max-width:960px) {
+      .hero {
+        padding: 3rem 0 3.5rem
+      }
+
+      .hero .wrap,
+      .where .wrap,
+      .steps {
+        grid-template-columns: 1fr;
+        gap: 2.5rem
+      }
+
+      .try {
+        justify-self: center
+      }
+
+      .plans {
+        grid-template-columns: 1fr
+      }
+
+      .plan+.plan {
+        border-left: 0
+      }
+
+      .plan.pick {
+        margin: 0;
+        padding-block: 2.25rem
+      }
+
+      .plan>p,
+      .plan .setup {
+        min-height: 0
+      }
+
+      section {
+        padding: 4rem 0
+      }
+    }
+
+    @media (max-width:680px) {
+      .top nav {
+        display: none
+      }
+
+      .top .btn {
+        margin-left: auto
+      }
+    }
+
+    @media (prefers-reduced-motion:reduce) {
+      html {
+        scroll-behavior: auto
+      }
+
+      .btn {
+        transition: none
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <header class="top">
+    <div class="wrap">
+      <a href="index.html"><img src="png logo.png" alt="Disenyo Digitals Collective, home"></a>
+      <nav aria-label="This page">
+        <a href="#plans">Plans</a>
+        <a href="#where">Where it answers</a>
+        <a href="#trial">How the trial works</a>
+        <a href="#questions">Questions</a>
+      </nav>
+      <a class="btn" href="#plans">Start free trial</a>
+    </div>
+  </header>
+
+  <main>
+    <div class="hero">
+      <div class="wrap">
+        <div>
+          <h1>“HM po?” sent <time>11:48 PM</time>. <em>Answered <time>11:48 PM</time>.</em></h1>
+          <p>An AI assistant that answers your customers day and night, in Taglish or English. It knows your services and
+            prices, takes their name and number, and sends the inquiry to you.</p>
+          <div class="actions">
+            <a class="btn" href="#plans">See plans, start free</a>
+            <a class="btn quiet" href="#trial">How the trial works</a>
+          </div>
+          <small>Free for 14 days. No card needed. We set it up for you.</small>
+        </div>
+        <div class="try">
+          <div class="try-head">
+            <span id="try-label">Try it as a customer</span>
+            <div class="tabs" role="group" aria-labelledby="try-label">
+              <button type="button" aria-pressed="true" data-sample="sample-salon">Salon</button>
+              <button type="button" aria-pressed="false" data-sample="sample-cafe">Café</button>
+            </div>
+          </div>
+          <iframe id="sample" title="Sample AI assistant for a made-up salon"
+            src="/inquire/?client=sample-salon&amp;source=website"></iframe>
+        </div>
+      </div>
+    </div>
+
+    <section id="plans">
+      <div class="wrap">
+        <div class="plans-head">
+          <div>
+            <h2>Pick a plan. Try it first.</h2>
+            <p class="intro">Every plan starts with 14 days free. You pay only if you keep it.</p>
+          </div>
+          <div class="billing" role="radiogroup" aria-label="Billing">
+            <label><input type="radio" name="billing" value="monthly" checked><span>Monthly</span></label>
+            <label><input type="radio" name="billing" value="yearly"><span>Yearly, 2 months free</span></label>
+          </div>
+        </div>
+
+        <div class="plans">
+          <article class="plan" data-plan="starter" data-monthly="2499" data-setup="5000" data-replies="2000">
+            <h3>Starter</h3>
+            <p>For one shop or Page that gets the same questions every day.</p>
+            <div class="price">₱2,499 <small>a month</small></div>
+            <p class="setup">Plus ₱5,000 one-time setup, only if you continue after the trial.</p>
+            <a class="btn" href="#inquire" data-inquire="trial-starter">Start free trial</a>
+            <ul>
+              <li>Up to 2,000 AI replies a month</li>
+              <li>Answers in 2 places</li>
+              <li>Inquiries by email and in a Google Sheet</li>
+              <li>Passes the customer to your staff when they ask</li>
+              <li>1 update a month to your prices and answers</li>
+            </ul>
+          </article>
+
+          <article class="plan pick" data-plan="growth" data-monthly="4499" data-setup="7500" data-replies="6000">
+            <h3>Growth <span>Our pick for most</span></h3>
+            <p>For busy businesses with bookings, orders and promos that change.</p>
+            <div class="price">₱4,499 <small>a month</small></div>
+            <p class="setup">Plus ₱7,500 one-time setup, only if you continue after the trial.</p>
+            <a class="btn" href="#inquire" data-inquire="trial-growth">Start free trial</a>
+            <ul>
+              <li>Everything in Starter</li>
+              <li>Up to 6,000 AI replies a month</li>
+              <li>Answers in 4 places</li>
+              <li>4 updates a month</li>
+              <li>We read the chats monthly and improve the answers</li>
+            </ul>
+          </article>
+
+          <article class="plan" data-plan="business" data-monthly="8499" data-setup="10000" data-replies="14000">
+            <h3>Business</h3>
+            <p>For several branches or Pages, with a team behind them.</p>
+            <div class="price">₱8,499 <small>a month</small></div>
+            <p class="setup">Plus one-time setup from ₱10,000, only if you continue after the trial.</p>
+            <a class="btn" href="#inquire" data-inquire="trial-business">Start free trial</a>
+            <ul>
+              <li>Everything in Growth</li>
+              <li>Up to 14,000 AI replies a month</li>
+              <li>Answers in 8 places</li>
+              <li>Updates whenever you need them</li>
+              <li>Monthly report and priority support</li>
+            </ul>
+          </article>
+        </div>
+        <p class="fine">A “place” is one chat link, website or Facebook Page. Need it connected to your booking or
+          inventory system? We build those too, and quote them separately.</p>
+      </div>
+    </section>
+
+    <section class="where" id="where">
+      <div class="wrap">
+        <div>
+          <h2>You don't need a website.</h2>
+          <p class="intro">Your assistant gets its own link. Put it on your Facebook Page, your Instagram bio or a QR code
+            on the counter.</p>
+        </div>
+        <ul>
+          <li><strong>Your own chat link</strong><span class="state on">Ready now</span>
+            <p>Share it anywhere. Customers tap it and start chatting, with nothing to install.</p>
+          </li>
+          <li><strong>Your website</strong><span class="state on">Ready now</span>
+            <p>A chat button on every page. We add it for you, or send one line of code.</p>
+          </li>
+          <li><strong>Facebook Messenger</strong><span class="state">Waiting for Meta's approval</span>
+            <p>Replies inside Messenger, as your Page. Until then, your chat link goes in your Page's automatic reply.</p>
+          </li>
+          <li><strong>Instagram messages</strong><span class="state">Planned</span>
+            <p>For now, the chat link goes in your bio.</p>
+          </li>
+        </ul>
+      </div>
+    </section>
+
+    <section id="trial">
+      <div class="wrap">
+        <h2>How the free trial works</h2>
+        <ol class="steps">
+          <li><strong>Tell us about your business</strong>
+            <p>Pick a plan and leave your details in the chat. Our team sends a short form for your services, prices and
+              hours.</p>
+          </li>
+          <li><strong>We build it, you test it</strong>
+            <p>You chat with it like a customer would, and we fix the answers until you're happy with them.</p>
+          </li>
+          <li><strong>It goes live for 14 days</strong>
+            <p>The days count from here. Keep it and we'll send your first payment link, or stop and pay nothing.</p>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="faq" id="questions">
+      <div class="wrap">
+        <h2>Questions</h2>
+        <details>
+          <summary>Do I need to install anything, or give you my Facebook password?</summary>
+          <p>No to both. Everything runs online. When Messenger is available, you connect your Page yourself in Facebook's
+            own window, and you can disconnect it anytime.</p>
+        </details>
+        <details>
+          <summary>What if it doesn't know the answer?</summary>
+          <p>It says your team will confirm, and offers to connect the customer with you. It's told to answer only from the
+            details you give us, never to make up a price or a promo.</p>
+        </details>
+        <details>
+          <summary>Can it book appointments by itself?</summary>
+          <p>It takes the request: the service, day, time, name and number. Your staff check the schedule and confirm, so
+            nobody gets a slot that isn't there.</p>
+        </details>
+        <details>
+          <summary>What kinds of business is it for?</summary>
+          <p>Any business that answers the same questions often: salons, clinics, cafés, resorts, shops, schools, repair and
+            contractors. For clinics, it leaves medical questions to your staff.</p>
+        </details>
+        <details>
+          <summary>How do I pay, and can I stop?</summary>
+          <p>We send a payment link after your trial, then each month or year. Monthly plans can stop anytime: it stays on
+            until the end of the month you paid for.</p>
+        </details>
+        <details>
+          <summary>Who can read my customers' messages?</summary>
+          <p>You, and the Disenyo team that runs it for you. Customers are told they're talking to an AI, and can ask for
+            their data to be deleted. See our <a href="privacy_policy_Mainpage.html">privacy policy</a>.</p>
+        </details>
+      </div>
+    </section>
+
+    <section class="last">
+      <div class="wrap">
+        <h2>Tonight's questions don't have to wait until morning.</h2>
+        <div class="actions">
+          <a class="btn" href="#plans">Start free trial</a>
+          <a class="btn quiet" href="#inquire" data-inquire>Ask us something first</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <span>© 2026 Disenyo Digitals Collective OPC, Baguio City</span>
+      <a href="index.html">Home</a>
+      <a href="ai-tools.html">AI Tools</a>
+      <a href="privacy_policy_Mainpage.html">Privacy Policy</a>
+    </div>
+  </footer>
+
+  <script>
+    // Sample switcher
+    var sample = document.getElementById('sample');
+    document.querySelectorAll('[data-sample]').forEach(function (tab, _i, tabs) {
+      tab.addEventListener('click', function () {
+        if (tab.getAttribute('aria-pressed') === 'true') return;
+        tabs.forEach(function (t) { t.setAttribute('aria-pressed', String(t === tab)); });
+        sample.title = 'Sample AI assistant for a made-up ' + tab.textContent.toLowerCase();
+        sample.src = '/inquire/?source=website&client=' + tab.dataset.sample;
+      });
+    });
+
+    // Monthly or yearly: the prices, and what the trial button signs up for. Yearly is 10 months' price.
+    function showBilling(yearly) {
+      document.querySelectorAll('.plan').forEach(function (plan) {
+        var amount = Number(plan.dataset.monthly) * (yearly ? 10 : 1);
+        plan.querySelector('.price').innerHTML = '₱' + amount.toLocaleString('en-US') + ' <small>a ' + (yearly ? 'year' : 'month') + '</small>';
+        plan.querySelector('[data-inquire]').dataset.inquire = 'trial-' + plan.dataset.plan + (yearly ? '-yearly' : '');
+      });
+    }
+    document.querySelectorAll('[name=billing]').forEach(function (choice) {
+      choice.addEventListener('change', function () { showBilling(choice.value === 'yearly'); });
+      if (choice.checked) showBilling(choice.value === 'yearly');
+    });
+  </script>
+  <script src="inquire-widget.js" defer></script>
+</body>
+
+</html>

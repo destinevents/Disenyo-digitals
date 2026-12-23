@@ -11,6 +11,7 @@
  * <script src="https://disenyodigitals.com/inquire-widget.js" data-client="ganda-salon"
  *   data-name="Ganda Salon" data-color="#7a3b52" data-button="Chat with us" defer></script>
  * Any link to "#inquire", or any element with data-inquire, also opens the panel.
+ * data-inquire="trial-growth" also starts the chat with that sign-up (?start= in src/main.ts).
  */
 (function () {
   'use strict';
@@ -106,15 +107,21 @@
 
     var frame = null;
 
-    function open() {
+    function withStart(start) {
+      return start ? CHAT_URL + (CHAT_URL.indexOf('?') < 0 ? '?' : '&') + 'start=' + encodeURIComponent(start) : CHAT_URL;
+    }
+
+    function open(start) {
       // Load the chat only on first open, so visitors who never use it don't load it.
       if (!frame) {
         frame = document.createElement('iframe');
         frame.className = 'dq-frame';
         frame.title = CLIENT ? 'Chat with ' + NAME : 'Chat with Disenyo’s AI assistant';
-        frame.src = CHAT_URL;
+        frame.src = withStart(start);
         frame.referrerPolicy = 'strict-origin-when-cross-origin';
         panel.appendChild(frame);
+      } else if (start) {
+        frame.src = withStart(start);
       }
       panel.hidden = false;
       // Next frame, so the opening transition runs.
@@ -134,7 +141,9 @@
       fab.focus();
     }
 
-    fab.addEventListener('click', open);
+    fab.addEventListener('click', function () {
+      open();
+    });
     close.addEventListener('click', hide);
     document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape' && panel.classList.contains('dq-open')) hide();
@@ -150,7 +159,7 @@
       var target = e.target instanceof Element ? e.target.closest('a[href="#inquire"],[data-inquire]') : null;
       if (!target) return;
       e.preventDefault();
-      open();
+      open(target.getAttribute('data-inquire'));
     });
     if (location.hash === '#inquire') open();
   }

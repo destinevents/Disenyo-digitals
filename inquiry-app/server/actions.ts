@@ -2,6 +2,7 @@
 // code with fixed links, so the links are always right and these replies need no AI call. Calendly
 // emails the team for every booking, and "Talk to a person" shows the team's phone, Viber,
 // WhatsApp and Messenger. Contact details are asked for in server/contact.ts.
+import { isTagalog } from './language.js';
 import { CHIP_GET_QUOTE, startTrigger } from './questionnaire.js';
 
 /** A link the chat page shows as a button. Web links open in a new tab; tel/viber links dial. */
@@ -66,7 +67,7 @@ export const BUSINESS_TYPES = [
   'School / Training',
 ] as const;
 
-export type QuickIntent = 'brochure' | 'marketing' | 'browse_demos' | 'demo' | 'book_call' | 'person' | 'business';
+export type QuickIntent = 'brochure' | 'marketing' | 'browse_demos' | 'demo' | 'book_call' | 'person' | 'business' | 'trial';
 
 /** One chat bubble: text, then its link buttons. */
 export interface AnswerPart {
@@ -83,6 +84,22 @@ export interface QuickAnswer extends AnswerPart {
   requestedCall: boolean;
   /** The business type picked in the dropdown (or typed under "Others"). */
   industry?: string;
+  /** What they signed up for: the free trial and its plan. */
+  serviceType?: string;
+  /** The same reply for someone whose contact details we already have. */
+  knownContactReply?: string;
+}
+
+/** AI Assistant plans (ai-assistant.html, knowledge/disenyo.md). tests/trial.test.ts keeps them the same. */
+export const TRIAL_DAYS = 14;
+const TRIAL_PLAN = /^start free trial: (starter|growth|business) plan(, yearly)?$/i;
+// Asking for it, not asking about it: a question goes to the AI.
+const TRIAL = /^(i (want|need|would like)|i'd like|can i (get|start)|(please )?(start|get|try|avail)|sign (me )?up for|gusto ko|pa-?avail|mag-?a-?avail)\b.{0,30}\bfree trial\b[\s.!]*$/i;
+
+/** "Growth plan, yearly" from the page's button, or null. */
+export function trialPlan(message: string): string | null {
+  const m = TRIAL_PLAN.exec(message.trim());
+  return m ? `${m[1]![0]!.toUpperCase()}${m[1]!.slice(1).toLowerCase()} plan${m[2] ? ', yearly' : ''}` : null;
 }
 
 const BUSINESS = /^\s*my business:\s*(.+)$/i;
@@ -123,6 +140,7 @@ const BOOK = [/\bbook (a |an )?(free )?(call|meeting|consultation|appointment|de
 export function matchQuickIntent(message: string): QuickIntent | null {
   const text = message.trim();
   if (BUSINESS.test(text)) return 'business';
+  if (trialPlan(text) || TRIAL.test(text)) return 'trial';
   if (MARKETING.some((p) => p.test(text))) return 'marketing';
   if (BROCHURE_RE.some((p) => p.test(text))) return 'brochure';
   if (BROWSE.some((p) => p.test(text))) return 'browse_demos';
@@ -205,6 +223,24 @@ export function quickAnswer(intent: QuickIntent, message = ''): QuickAnswer {
         requestedHuman: true,
         requestedCall: false,
       };
+    case 'trial': {
+      const plan = trialPlan(message);
+      const tagalog = isTagalog(message);
+      const what = plan ? `${plan.split(',')[0]} ` : '';
+      return {
+        reply: tagalog
+          ? `Yey! ${TRIAL_DAYS} days ang free trial, at walang card na kailangan. Kami ang magse-setup gamit ang sarili mong services at prices 😊`
+          : `Great choice! Your ${what}free trial is ${TRIAL_DAYS} days, no card needed. We set it up for you with your own services and prices 😊`,
+        knownContactReply: tagalog
+          ? `Yey! Nasa amin na ang details mo, kaya ang team namin na ang magko-contact sa'yo para simulan ang free trial 😊`
+          : `Great choice! We already have your details, so our team will contact you to start your ${what}free trial 😊`,
+        links: [],
+        quickReplies: [CHIP_BOOK_CALL, CHIP_TALK_TO_PERSON],
+        requestedHuman: false,
+        requestedCall: false,
+        serviceType: `AI Assistant free trial${plan ? `: ${plan}` : ''}`,
+      };
+    }
     case 'business': {
       const industry = (BUSINESS.exec(message.trim())?.[1] ?? '').trim().slice(0, 80);
       const demo = demoForBusiness(industry);

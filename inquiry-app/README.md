@@ -105,6 +105,12 @@ Alerts go to every channel that is set up: email, Telegram, or both. With neithe
 
 The same chat can answer for other businesses, on their website, by link, or on their Facebook Page. Adding one is adding a folder: see [clients/README.md](clients/README.md). Without `?client=`, everything is Disenyo's own bot, as before.
 
+## Plans and free trial (ai-assistant.html)
+
+The plans page's "Start free trial" buttons open this chat with the plan already chosen (`data-inquire="trial-growth"`, or `trial-growth-yearly`). The bot asks for their details and emails the team a lead whose service is "AI Assistant free trial: Growth plan". Setting up the bot, the 14 days and the payment link are done by the team.
+
+To change a price, change it in both `ai-assistant.html` (the `data-` numbers and the text) and `knowledge/disenyo.md`, so the page and the bot agree; `npm test` checks that they do. The trial length is `TRIAL_DAYS` in `server/actions.ts`.
+
 ## Google Sheets lead sync
 
 Every saved lead is also written to a Google Sheet, one row per lead, updated in place: Lead ID, Updated (Manila time), Channel, Stage, Score, Name, Business, Phone, Email, Prefers, Location, Service, Needs, Budget, Timeline, Business type and Summary. Chats with nothing to show yet (no summary, no details) are skipped. Values are written as plain text (`RAW`), so nothing a prospect types runs as a formula. If the sheet is slow or down, the chat still answers and the error goes to the Vercel logs; the lead is written again the next time it changes.

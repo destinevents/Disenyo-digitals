@@ -321,7 +321,7 @@ export function createConversation(deps: HandlerDeps): Conversation {
     }
     if (form || formStart) {
       const usd = questionnaire.prefersUsd(userTexts);
-      const escape = intent === 'person' || intent === 'book_call' || intent === 'demo' || intent === 'browse_demos' || intent === 'brochure';
+      const escape = intent === 'person' || intent === 'book_call' || intent === 'demo' || intent === 'browse_demos' || intent === 'brochure' || intent === 'trial';
       const step = form ? questionnaire.answer(form, message, escape) : questionnaire.start(formStart!, usd);
       if (step.kind !== 'exit') return questionnaireStep(step, { input, session, base, userMessage, at, channel });
     }
@@ -349,7 +349,11 @@ export function createConversation(deps: HandlerDeps): Conversation {
 
     if (intent) {
       const answer = business.quickAnswer(intent, message, tagalog);
-      const fields = answer.industry ? { ...session.fields, industry: answer.industry } : session.fields;
+      const fields = {
+        ...session.fields,
+        ...(answer.industry && { industry: answer.industry }),
+        ...(answer.serviceType && { service_type: answer.serviceType }),
+      };
       const { stage, score } = decideStage(session.stage, fields, {
         stage: 'qualifying',
         score: session.score ?? 2,
@@ -359,11 +363,15 @@ export function createConversation(deps: HandlerDeps): Conversation {
       });
       // They just picked their business, so they are interested: ask for their details in place of
       // the booking invitation, and keep its booking button.
-      const asked = intent === 'business' && mayAskContact && !hasContact(fields) ? askContact(fields) : null;
+      // A free trial needs a way to reach them, so that one asks again even after an earlier no.
+      const trial = intent === 'trial';
+      const known = hasContact(fields);
+      const asked = !known && (trial || (intent === 'business' && mayAskContact)) ? askContact(fields) : null;
+      const reply = (known && answer.knownContactReply) || answer.reply;
       const followUp = asked ? { reply: asked.reply, links: answer.followUp?.links ?? [] } : answer.followUp;
       const showConsent = asked !== null && !consentAlreadyShown;
 
-      const replies: ChatMessage[] = [{ role: 'assistant', content: answer.reply, at, links: answer.links }];
+      const replies: ChatMessage[] = [{ role: 'assistant', content: reply, at, links: answer.links }];
       if (followUp) replies.push({ role: 'assistant', content: followUp.reply, at, links: followUp.links });
       const last = replies[replies.length - 1]!;
       if (asked) last.contact = asked.state;
@@ -377,8 +385,10 @@ export function createConversation(deps: HandlerDeps): Conversation {
         messages: [...session.messages, userMessage, ...replies],
       };
       await save(update);
-      if (contactPending) await tellTeamAboutContact(update);
-      const response: InquiryResponse = { reply: answer.reply, quickReplies: asked?.quickReplies ?? answer.quickReplies, stage, links: answer.links };
+      // A sign-up is always worth an email, even when this lead was alerted before.
+      if (trial && known) await alertOnce('lead', update, null);
+      else if (contactPending) await tellTeamAboutContact(update);
+      const response: InquiryResponse = { reply, quickReplies: asked?.quickReplies ?? answer.quickReplies, stage, links: answer.links };
       if (followUp) response.followUp = followUp;
       if (showConsent) response.consentNotice = texts.consent;
       return { status: 200, body: response };

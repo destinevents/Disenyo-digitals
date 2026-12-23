@@ -88,6 +88,15 @@ export function errorMessage(status: number, serverMessage: unknown, email = EMA
   return typeof serverMessage === 'string' && serverMessage ? `Sorry, something went wrong. ${serverMessage}` : fallback(email);
 }
 
+/**
+ * The first message for ?start=trial-<plan>, with -yearly for yearly billing (ai-assistant.html).
+ * server/actions.ts, trialPlan, reads it back.
+ */
+export function trialMessage(plan: string, yearly: boolean): string | null {
+  const name = { starter: 'Starter', growth: 'Growth', business: 'Business' }[plan];
+  return name ? `Start free trial: ${name} plan${yearly ? ', yearly' : ''}` : null;
+}
+
 /** How a client's chat page looks (server/clients.ts, PublicProfile). */
 export interface Profile {
   name: string;

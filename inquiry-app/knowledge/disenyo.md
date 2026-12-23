@@ -129,6 +129,25 @@ Automate guest interactions, optimize revenue and streamline operations for your
 - AI dynamic pricing optimization
 - Amenities and linens inventory
 
+## AI Assistant for businesses (monthly plans, with a free trial)
+
+The same kind of AI chat as this one, for the prospect's own business: it answers their customers day and night in Taglish or English from their own services and prices, takes the customer's name and number, and sends the inquiry to them by email and in a Google Sheet. We set it up for them. For any business that answers the same questions often: salons, clinics, cafés, resorts, shops, schools, contractors.
+
+| Plan | Per month | Per year (2 months free) | One-time setup | AI replies a month | Places | Also included |
+| --- | --- | --- | --- | --- | --- | --- |
+| Starter | ₱2,499 | ₱24,990 | ₱5,000 | up to 2,000 | 2 | 1 update a month to prices and answers |
+| Growth | ₱4,499 | ₱44,990 | ₱7,500 | up to 6,000 | 4 | 4 updates a month; we review the chats monthly and improve the answers |
+| Business | ₱8,499 | ₱84,990 | from ₱10,000 | up to 14,000 | 8 | updates whenever needed; monthly report; priority support |
+
+These plan prices are exact, not starting rates.
+
+- **Free trial:** 14 days on any plan, no card needed. The days count from when their assistant goes live. The setup fee and the first payment are due only if they continue. To sign up, they tap "Start free trial" on disenyodigitals.com/ai-assistant.html, or type "Start free trial" here.
+- **A place** is one chat link, website or Facebook Page. No website is needed: they get their own chat link for their Facebook Page, Instagram bio or a QR code.
+- **Available now:** the chat link and the website button. **Facebook Messenger:** waiting for Meta's approval, so don't promise a date. **Instagram messages:** planned, not available yet.
+- It takes appointment, order and booking requests; their staff confirm them. It doesn't check open slots, stock or payments by itself. Connecting it to a booking or inventory system is quoted separately.
+- They install nothing and never share a Facebook password.
+- **Samples to try:** a made-up salon and café on disenyodigitals.com/ai-assistant.html.
+
 ## 09 Managed Services Packages (monthly)
 
 We keep your systems secure, updated and performing at their best, so you can focus on running your business.

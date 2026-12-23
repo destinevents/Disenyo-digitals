@@ -1,7 +1,7 @@
 // Chat page. All message text is rendered with textContent, never as HTML (05_SECURITY.md).
 // Links (brochure, demo videos, Calendly, phone/Viber/WhatsApp/Messenger) are built as <a>
 // elements from an allow-list in api.ts.
-import { CALENDLY_URL, isDialLink, loadProfile, safeLinks, sendMessage, type ChatLink, type Profile, type Source } from './api';
+import { CALENDLY_URL, isDialLink, loadProfile, safeLinks, sendMessage, trialMessage, type ChatLink, type Profile, type Source } from './api';
 
 // ?client=<id>: the same page as a client's bot (clients/README.md). Without it, Disenyo's own.
 const CLIENT_ID = new URLSearchParams(location.search).get('client');
@@ -290,6 +290,15 @@ function dress(profile: Profile): void {
 if (CLIENT_ID === null) {
   document.documentElement.classList.add('ready');
   begin(OPENING, OPENING_CHIPS);
+  // "Start free trial" on the plans page. Taken out of the address, so a reload doesn't repeat it.
+  const params = new URLSearchParams(location.search);
+  const start = /^trial-([a-z]+?)(-yearly)?$/.exec(params.get('start') ?? '');
+  const first = start && trialMessage(start[1]!, Boolean(start[2]));
+  if (first) {
+    params.delete('start');
+    history.replaceState(null, '', `${location.pathname}?${params}`);
+    void submit(first);
+  }
 } else {
   setBusy(true);
   void loadProfile(CLIENT_ID).then((profile) => {
