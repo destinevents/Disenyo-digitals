@@ -135,7 +135,7 @@ The same kind of AI chat as this one, for the prospect's own business: it answer
 
 | Plan | Per month | One-time setup | AI replies a month | For | Also included |
 | --- | --- | --- | --- | --- | --- |
-| Starter | ₱2,499 | ₱5,000 | up to 2,000 | solo and small businesses with repetitive inquiries | 1 update a month to their information; basic monthly monitoring |
+| Starter | ₱1,500 | ₱5,000 | up to 2,000 | solo and small businesses with repetitive inquiries | 1 update a month to their information; basic monthly monitoring |
 | Growth | ₱4,499 | ₱7,500 | up to 6,000 | growing businesses that want lead qualification and review; recommended | their own lead-qualifying questions; leads scored by readiness; up to 4 agreed updates a month; monthly conversation review; basic performance report |
 | Business | ₱8,499 | from ₱10,000, quoted after a consultation | up to 14,000 | larger teams or more complex needs | priority support; ongoing improvement of the answers; monthly business review; agreed changes to the setup |
 
