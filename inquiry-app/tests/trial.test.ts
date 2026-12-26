@@ -108,10 +108,25 @@ describe('The plans page', () => {
     expect(page).toContain(`up to ${TRIAL_REPLIES} AI replies`);
   });
 
-  it('the homepage names the lowest price and the trial length', () => {
+  it('the homepage names the lowest paid price and the trial length', () => {
     const home = readFileSync('../index.html', 'utf8');
-    expect(home).toContain(`from ${peso(Math.min(...plans.map((p) => p.monthly)))} a month`);
+    expect(home).toContain(`from ${peso(Math.min(...plans.filter((p) => p.monthly > 0).map((p) => p.monthly)))} a month`);
     expect(home).toContain(`free for ${TRIAL_DAYS} days`);
+  });
+
+  it('Starter is the free trial: free for the trial days only, with the trial replies and no setup fee', () => {
+    expect(plans[0]).toEqual({ id: 'starter', monthly: 0, setup: 0, replies: TRIAL_REPLIES });
+    expect(page).toContain(`Free <small>for ${TRIAL_DAYS} days</small>`);
+    expect(knowledge).toContain(`| Starter | Free, for ${TRIAL_DAYS} days only | none |`);
+  });
+
+  it('the price a visitor reads is the one in the data', () => {
+    for (const p of plans.filter((q) => q.monthly > 0)) {
+      const card = page.slice(page.indexOf(`data-plan="${p.id}"`)).split('</article>')[0]!;
+      expect(card).toContain(`${peso(p.monthly)} <small>a month</small>`);
+      expect(card).toContain(peso(p.setup));
+      expect(card).toContain(`${p.replies.toLocaleString('en-US')} AI replies a month`);
+    }
   });
 
   it('no page still names another trial length', () => {
@@ -125,7 +140,7 @@ describe('The plans page', () => {
     for (const p of plans) {
       const line = knowledge.split('\n').find((l) => l.toLowerCase().startsWith(`| ${p.id} |`));
       expect(line, p.id).toBeDefined();
-      for (const amount of [peso(p.monthly), peso(p.setup)]) expect(line).toContain(amount);
+      for (const amount of [p.monthly, p.setup].filter((n) => n > 0).map(peso)) expect(line).toContain(amount);
       expect(line).toContain(p.replies.toLocaleString('en-US'));
     }
     expect(page).toContain(`${TRIAL_DAYS} days`);

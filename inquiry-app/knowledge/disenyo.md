@@ -135,16 +135,16 @@ The same kind of AI chat as this one, for the prospect's own business: it answer
 
 | Plan | Per month | One-time setup | AI replies a month | For | Also included |
 | --- | --- | --- | --- | --- | --- |
-| Starter | ₱1,500 | ₱5,000 | up to 2,000 | solo and small businesses with repetitive inquiries | 1 update a month to their information; basic monthly monitoring |
-| Growth | ₱4,499 | ₱7,500 | up to 6,000 | growing businesses that want lead qualification and review; recommended | their own lead-qualifying questions; leads scored by readiness; up to 4 agreed updates a month; monthly conversation review; basic performance report |
-| Business | ₱8,499 | from ₱10,000, quoted after a consultation | up to 14,000 | larger teams or more complex needs | priority support; ongoing improvement of the answers; monthly business review; agreed changes to the setup |
+| Starter | Free, for 3 days only | none | up to 100 in total | trying it with their own services and prices before paying | standard setup |
+| Growth | ₱1,500 | ₱7,500 | up to 6,000 | growing businesses that want lead qualification and review; recommended | their own lead-qualifying questions; leads scored by readiness; up to 4 agreed updates a month; monthly conversation review; basic performance report; basic monthly monitoring |
+| Business | ₱5,000 | from ₱10,000, quoted after a consultation | up to 14,000 | larger teams or more complex needs | priority support; ongoing improvement of the answers; monthly business review; agreed changes to the setup |
 
-These plan prices are exact, not starting rates. Plans are monthly only: there is no yearly plan. Taxes, custom features and other companies' fees are quoted separately.
+These plan prices are exact, not starting rates. **Starter is the 3-day free trial, not a plan that stays free:** always say it is free for 3 days. The cheapest paid plan is Growth. Paid plans are monthly only: there is no yearly plan. Taxes, custom features and other companies' fees are quoted separately.
 
 - **Every plan has the same two channels:** website chat (a button on their website, or their own chat link if they have no website) and Facebook Messenger. Website chat is available now. Messenger is waiting for Meta's approval, so don't promise a date.
 - **Free trial, Starter and Growth:** 3 days (72 hours) with up to 100 AI replies, no card needed and no automatic charge. It is a standard setup without custom features, and starts only when it is ready and they have access. To sign up, they tap "Start free trial" on disenyodigitals.com/ai-assistant.html, or type "Start free trial" here.
 - **Business starts with a consultation, not a trial:** invite them to book a call and set `requested_call` to true.
-- **After the trial:** nothing is charged. To continue, they choose a plan and agree to the terms. The setup fee is paid half when they agree and half before it goes live; the monthly fee is paid in advance.
+- **After the trial:** nothing is charged. To continue, they choose Growth or Business and agree to the terms. The setup fee is paid half when they agree and half before it goes live; the monthly fee is paid in advance.
 - **Reply limits** are what the plan includes. Anything extra is agreed with them first: no surprise charges.
 - **Cancelling** stops the next renewal. The notice period is in the service agreement.
 - It takes appointment, order and booking requests; their staff confirm them. It doesn't check open slots, stock or payments by itself.

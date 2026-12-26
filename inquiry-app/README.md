@@ -109,7 +109,7 @@ The same chat can answer for other businesses, on their website, by link, or on 
 
 The plans page's "Start free trial" buttons open this chat with the plan already chosen (`data-inquire="trial-growth"`). The bot asks for their details and emails the team a lead whose service is "AI Assistant free trial: Growth plan". Business starts with a consultation on Calendly instead. Setting up the bot, ending the trial after 72 hours or 100 replies, and billing are all done by the team: nothing counts or stops them yet.
 
-To change a price, change it in both `ai-assistant.html` (the `data-` numbers and the text) and `knowledge/disenyo.md`, so the page and the bot agree. The homepage names the lowest one ("from ₱1,500"). `npm test` checks that all three match. The trial length is `TRIAL_DAYS` in `server/actions.ts`.
+To change a price, change it in both `ai-assistant.html` (the `data-` numbers and the text) and `knowledge/disenyo.md`, so the page and the bot agree. The homepage names the lowest paid one ("from ₱1,500"). Starter is the free 3-day trial, so its price and setup are 0 on the page and "Free" in the text. `npm test` checks that all three match. The trial length is `TRIAL_DAYS` in `server/actions.ts`.
 
 ## Google Sheets lead sync
 
