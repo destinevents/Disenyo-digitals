@@ -6,61 +6,94 @@
 <title>Admin Login — AYA x Destine Events</title>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,400;0,9..144,500;1,9..144,300;1,9..144,400&family=DM+Sans:opsz,wght@9..40,300;9..40,400;9..40,500&family=DM+Mono:wght@300;400;500&display=swap" rel="stylesheet">
 <script src="https://cdn.tailwindcss.com"></script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
   // ── Auth gate ──
-  const ADMIN_PASSWORD = 'disenyo@digitals2026';
-  const SESSION_KEY    = 'aya_admin_auth';
+  // The password check and all database access happen on the server (api/admin/).
+  // Never put a password or a Supabase key in this file: anyone can read its source.
+  const REFRESH_MS = 30000;
+  let refreshTimer = null;
+  let lastData     = '';
 
-  function checkAuth() {
-    if (sessionStorage.getItem(SESSION_KEY) !== 'true') {
-      document.getElementById('login-screen').classList.remove('hidden');
-      document.getElementById('app').classList.add('hidden');
-    } else {
-      document.getElementById('login-screen').classList.add('hidden');
-      document.getElementById('app').classList.remove('hidden');
-    }
-  }
-
-  function submitLogin(e) {
-    e.preventDefault();
-    const pw  = document.getElementById('pw-input').value;
-    const err = document.getElementById('pw-error');
-    if (pw === ADMIN_PASSWORD) {
-      sessionStorage.setItem(SESSION_KEY, 'true');
-      document.getElementById('login-screen').classList.add('hidden');
-      document.getElementById('app').classList.remove('hidden');
-      document.title = 'Admin Dashboard — AYA x Destine Events';
-      loadDashboard();
-      startRealtime();
-    } else {
-      err.classList.remove('hidden');
-      document.getElementById('pw-input').value = '';
-      document.getElementById('pw-input').focus();
-    }
-  }
-
-  function logout() {
-    if (realtimeChannel) { db.removeChannel(realtimeChannel); realtimeChannel = null; }
-    sessionStorage.removeItem(SESSION_KEY);
+  function showLogin(message) {
+    clearInterval(refreshTimer);
+    refreshTimer = null;
+    lastData = '';
     document.getElementById('app').classList.add('hidden');
     document.getElementById('login-screen').classList.remove('hidden');
     document.getElementById('pw-input').value = '';
-    document.getElementById('pw-error').classList.add('hidden');
+    showLoginError(message);
     document.title = 'Admin Login — AYA x Destine Events';
   }
 
-  const SUPABASE_URL     = 'https://rjuxowagbipjgvaqwgqq.supabase.co';
-  const SUPABASE_SERVICE = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJqdXhvd2FnYmlwamd2YXF3Z3FxIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc4MTU3NDM5MiwiZXhwIjoyMDk3MTUwMzkyfQ.gvi-tKBuQJ90d71jccZYJP1DL_DSfZGqk7pzjNMST9A';
-  const db = supabase.createClient(SUPABASE_URL, SUPABASE_SERVICE);
+  function showLoginError(message) {
+    const err = document.getElementById('pw-error');
+    err.textContent = message || '';
+    err.classList.toggle('hidden', !message);
+  }
+
+  function showApp() {
+    document.getElementById('login-screen').classList.add('hidden');
+    document.getElementById('app').classList.remove('hidden');
+    document.title = 'Admin Dashboard — AYA x Destine Events';
+    if (!refreshTimer) refreshTimer = setInterval(() => { if (!document.hidden) loadDashboard(); }, REFRESH_MS);
+  }
+
+  async function api(path, method = 'GET', body) {
+    try {
+      const res = await fetch('/api/admin/' + path, {
+        method,
+        headers: body ? { 'Content-Type': 'application/json' } : {},
+        body: body && JSON.stringify(body),
+      });
+      const data = await res.json().catch(() => ({}));
+      return { ok: res.ok, status: res.status, data, error: data.error || 'Something went wrong. Please try again.' };
+    } catch {
+      return { ok: false, status: 0, data: {}, error: 'Could not reach the server. Please try again.' };
+    }
+  }
+
+  async function submitLogin(e) {
+    e.preventDefault();
+    const input  = document.getElementById('pw-input');
+    const result = await api('session', 'POST', { password: input.value });
+    input.value = '';
+    if (!result.ok) {
+      showLoginError(result.error);
+      input.focus();
+      return;
+    }
+    showLoginError('');
+    loadDashboard();
+  }
+
+  async function logout() {
+    const result = await api('session', 'DELETE');
+    if (!result.ok) { alert('Sign out failed: ' + result.error); return; }
+    showLogin();
+  }
+
+  // Names and other details come from the public form, so they are escaped before going into HTML.
+  function esc(value) {
+    return String(value ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+  }
 
   async function loadDashboard() {
-    const [{ data: events }, { data: regs }] = await Promise.all([
-      db.from('events').select('*, ticket_types(*), registrations(id,payment_status)').order('date'),
-      db.from('registrations').select('*, events(title,slug), ticket_types(name,price)').order('registered_at', { ascending: false }),
-    ]);
+    const signedIn = refreshTimer !== null;
+    const result   = await api('data');
+    if (signedIn && refreshTimer === null) return; // signed out while loading
+    if (result.status === 401) { showLogin(signedIn ? 'Session expired — sign in again' : ''); return; }
+    if (!result.ok) {
+      if (!signedIn) showLogin(result.error);
+      else console.error('Refresh failed:', result.error);
+      return;
+    }
+    showApp();
 
-    if (!events || !regs) return;
+    const snapshot = JSON.stringify(result.data);
+    if (snapshot === lastData) return;
+    if (lastData) flashIndicator();
+    lastData = snapshot;
+    const { events, registrations: regs } = result.data;
 
     // ── Stat cards ──
     const confirmed   = regs.filter(r => r.payment_status === 'confirmed');
@@ -80,8 +113,8 @@
     if (tbody) {
       tbody.innerHTML = regs.slice(0, 8).map(r => `
         <tr>
-          <td><div class="font-medium">${r.full_name}</div><div class="text-xs text-muted">${r.email}</div></td>
-          <td class="text-sm text-muted">${r.events?.title?.replace("AYA Builder's Circle — ","") ?? '—'}</td>
+          <td><div class="font-medium">${esc(r.full_name)}</div><div class="text-xs text-muted">${esc(r.email)}</div></td>
+          <td class="text-sm text-muted">${esc(r.events?.title?.replace("AYA Builder's Circle — ","") ?? '—')}</td>
           <td><span class="font-mono text-xs text-pine">${r.ticket_types?.price === 0 ? 'Free' : '₱'+(r.ticket_types?.price||0).toLocaleString()}</span></td>
           <td>${statusBadge(r.payment_status)}</td>
           <td class="font-mono text-xs text-muted">${new Date(r.registered_at).toLocaleDateString('en-PH',{month:'short',day:'numeric'})}</td>
@@ -99,7 +132,7 @@
         return `
           <div>
             <div class="mb-1.5 flex items-center justify-between text-xs">
-              <span class="text-pine font-medium">${ev.title.replace("AYA Builder's Circle — ","")}</span>
+              <span class="text-pine font-medium">${esc(ev.title.replace("AYA Builder's Circle — ",""))}</span>
               <span class="font-mono text-muted">${confirmed} / ${totalCap}</span>
             </div>
             <div class="h-1.5 overflow-hidden rounded-full bg-pine/8">
@@ -122,15 +155,15 @@
         return `
           <div class="rounded-xl border ${isDraft?'border-dashed border-pine/15 bg-white/60':'border-pine/10 bg-white'} p-5">
             <div class="flex flex-wrap items-start gap-4">
-              <div class="flex h-14 w-14 flex-shrink-0 items-center justify-center rounded-lg text-2xl ${isDraft?'opacity-50':''}" style="background:${ev.cover_gradient}">${ev.cover_emoji}</div>
+              <div class="flex h-14 w-14 flex-shrink-0 items-center justify-center rounded-lg text-2xl ${isDraft?'opacity-50':''}" style="background:${esc(ev.cover_gradient)}">${esc(ev.cover_emoji)}</div>
               <div class="flex-1 min-w-0">
                 <div class="flex flex-wrap items-center gap-2 mb-1">
-                  <span class="font-display text-lg ${isDraft?'text-pine/60':'text-pine'}">${ev.title}</span>
+                  <span class="font-display text-lg ${isDraft?'text-pine/60':'text-pine'}">${esc(ev.title)}</span>
                   ${statusBadge(ev.status)}
                 </div>
                 <div class="flex flex-wrap gap-x-5 gap-y-1 font-mono text-[0.55rem] text-muted uppercase tracking-[0.1em]">
                   <span>📅 ${dateStr}</span>
-                  <span>📍 ${ev.venue}</span>
+                  <span>📍 ${esc(ev.venue)}</span>
                   <span>🎟️ ${minPrice===0?'Free':'₱'+minPrice.toLocaleString()}</span>
                 </div>
                 <div class="mt-2 flex items-center gap-4 text-xs text-muted">
@@ -139,7 +172,7 @@
                 </div>
               </div>
               <div class="flex flex-shrink-0 gap-2">
-                <a href="event-detail.html?slug=${ev.slug}" target="_blank" class="rounded-md border border-pine/15 px-3 py-1.5 font-mono text-[0.52rem] uppercase tracking-[0.1em] text-muted hover:text-pine transition-colors">View ↗</a>
+                <a href="event-detail.html?slug=${encodeURIComponent(ev.slug)}" target="_blank" class="rounded-md border border-pine/15 px-3 py-1.5 font-mono text-[0.52rem] uppercase tracking-[0.1em] text-muted hover:text-pine transition-colors">View ↗</a>
               </div>
             </div>
           </div>`;
@@ -151,15 +184,15 @@
     if (regsTbody) {
       regsTbody.innerHTML = regs.map(r => `
         <tr>
-          <td><div class="font-medium text-pine">${r.full_name}</div><div class="text-xs text-muted">${r.email}</div><div class="font-mono text-[0.48rem] text-muted/60">${r.mobile||''}</div></td>
-          <td><span class="text-sm">${r.events?.title?.split('—')[0].trim() ?? '—'}</span></td>
-          <td><span class="font-mono text-xs text-pine">${r.ticket_types?.name ?? '—'}</span></td>
-          <td><span class="badge badge-muted">${r.archetype ?? '—'}</span></td>
+          <td><div class="font-medium text-pine">${esc(r.full_name)}</div><div class="text-xs text-muted">${esc(r.email)}</div><div class="font-mono text-[0.48rem] text-muted/60">${esc(r.mobile)}</div></td>
+          <td><span class="text-sm">${esc(r.events?.title?.split('—')[0].trim() ?? '—')}</span></td>
+          <td><span class="font-mono text-xs text-pine">${esc(r.ticket_types?.name ?? '—')}</span></td>
+          <td><span class="badge badge-muted">${esc(r.archetype ?? '—')}</span></td>
           <td><span class="font-mono text-sm font-medium text-pine">${r.amount_paid != null ? (r.amount_paid === 0 ? 'Free' : '₱'+r.amount_paid.toLocaleString()) : '—'}</span></td>
           <td>${statusBadge(r.payment_status)}</td>
           <td><span class="font-mono text-xs text-muted">${new Date(r.registered_at).toLocaleDateString('en-PH',{month:'short',day:'numeric'})}</span></td>
           <td>
-            ${r.payment_status === 'pending' ? `<button onclick="confirmPayment('${r.id}', ${r.ticket_types?.price ?? 0})" class="font-mono text-[0.52rem] uppercase tracking-[0.1em] text-moss hover:text-moss/70 mr-2">Confirm</button>` : ''}
+            ${r.payment_status === 'pending' ? `<button onclick="confirmPayment('${esc(r.id)}')" class="font-mono text-[0.52rem] uppercase tracking-[0.1em] text-moss hover:text-moss/70 mr-2">Confirm</button>` : ''}
             <button class="font-mono text-[0.52rem] uppercase tracking-[0.1em] text-terra hover:text-terra/70">View</button>
           </td>
         </tr>`).join('');
@@ -175,9 +208,9 @@
     });
   }
 
-  async function confirmPayment(id, amount) {
-    // Record the ticket price as paid so it counts toward Revenue.
-    await db.from('registrations').update({ payment_status:'confirmed', amount_paid: amount ?? null }).eq('id', id);
+  async function confirmPayment(id) {
+    const result = await api('confirm-payment', 'POST', { id });
+    if (!result.ok && result.status !== 401) alert(result.error);
     loadDashboard();
   }
 
@@ -188,23 +221,10 @@
       cancelled: 'badge-muted', free:  'badge-green',
     };
     const labels = { on_sale:'On Sale', upcoming:'Upcoming', pending:'Pending', confirmed:'Confirmed', draft:'Draft', past:'Past', cancelled:'Cancelled', free:'Free' };
-    return `<span class="badge ${map[status]||'badge-muted'}">${labels[status]||status}</span>`;
+    return `<span class="badge ${map[status]||'badge-muted'}">${labels[status]||esc(status)}</span>`;
   }
 
   function setText(id, val) { const el=document.getElementById(id); if(el) el.textContent=val; }
-
-  let realtimeChannel = null;
-
-  function startRealtime() {
-    if (realtimeChannel) return; // already subscribed
-    realtimeChannel = db.channel('admin-dashboard')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'registrations' }, () => {
-        loadDashboard();
-        flashIndicator();
-      })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'events' }, loadDashboard)
-      .subscribe();
-  }
 
   function flashIndicator() {
     const el = document.getElementById('realtime-dot');
@@ -214,13 +234,7 @@
     setTimeout(() => { el.classList.remove('bg-moss'); el.classList.add('bg-pine/20'); }, 1500);
   }
 
-  document.addEventListener('DOMContentLoaded', () => {
-    checkAuth();
-    if (sessionStorage.getItem(SESSION_KEY) === 'true') {
-      loadDashboard();
-      startRealtime();
-    }
-  });
+  document.addEventListener('DOMContentLoaded', loadDashboard);
 </script>
 <script>
   tailwind.config = {
